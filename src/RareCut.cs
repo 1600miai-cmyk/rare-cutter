@@ -20,7 +20,7 @@ using Windows.Media.Transcoding;
 using System.Threading.Tasks;
 using System.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("21.14.0.0")]
+[assembly: System.Reflection.AssemblyVersion("21.15.0.0")]
 [assembly: System.Reflection.AssemblyProduct("Rare Cut")]
 
 static class AsyncBridge {
@@ -1116,68 +1116,71 @@ class RareCut {
   var cancel=Find<Button>("CancelUpdate");
   var message=Find<TextBlock>("InfoMessage");
   Release release=null;
-  UpdateFile ready=null;
   CancellationTokenSource download=null;
   bool closed=false;
-  Action reset=delegate{
-   if(ready!=null){ready.Dispose();ready=null;}
-   cancel.Visibility=Visibility.Collapsed;
-   check.Content=release==null ? "Check for updates" : "Update";
-   check.ToolTip=release==null ? "Check GitHub for newer versions" : "Download the installer";
-  };
-  w.Closed+=delegate{
-   closed=true;
-   if(download!=null)download.Cancel();
-   if(ready!=null)ready.Dispose();
-  };
+  w.Closed+=delegate{closed=true;};
   cancel.Click+=delegate{
-   if(download!=null){download.Cancel();return;}
-   reset();
-   message.Text="Update cancelled.";
+   if(download!=null){
+    cancel.IsEnabled=false;
+    message.Text="Cancelling…";
+    download.Cancel();
+   }
   };
   check.Click+=async delegate{
+   if(!check.IsEnabled)return;
    check.IsEnabled=false;
    try{
-    if(ready!=null){
-     if(busy || installing){message.Text="Finish the current task before installing.";return;}
-     ready.Launch();
-     w.Close();
-     return;
-    }
     if(release==null){
      message.Text="Checking GitHub…";
      release=await Task.Run(()=>LatestRelease());
-     reset();
      message.Text=release==null ? "Rare Cut is up to date." :
-      "Version "+release.Version+" available · "+(release.Installer.size/1000000.0).ToString("0.0")+" MB";
+      "Version "+release.Version+" available · "+(release.Installer.size/1000000.0).ToString("0.0")+
+      " MB. Update will restart Rare Cut. Unsaved edits will be lost.";
      return;
     }
-    cancel.Visibility=Visibility.Visible;
-    check.Content="Downloading…";
-    message.Text="Downloading version "+release.Version+"…";
+    if(busy || installing){
+     message.Text="Finish the current task first. Update restarts Rare Cut and discards unsaved edits.";
+     return;
+    }
     download=new CancellationTokenSource();
     var token=download.Token;
+    busy=true;
+    Refresh();
+    cancel.IsEnabled=true;
+    cancel.Visibility=Visibility.Visible;
+    check.Content="Downloading…";
+    check.ToolTip=null;
+    message.Text="Downloading version "+release.Version+"… Rare Cut will restart automatically.";
     var progress=new Progress<int>(value=>{
      if(download!=null && !token.IsCancellationRequested)
       check.Content=value==100 ? "Verifying…" : "Downloading "+value+"%";
     });
-    ready=await Task.Run(()=>new UpdateFile(release,progress,token));
-    if(closed || token.IsCancellationRequested){reset();message.Text="Update cancelled.";return;}
-    check.Content="Install";
-    check.ToolTip="Install and restart Rare Cut";
-    message.Text="Install version "+release.Version+"? Rare Cut will restart automatically. Unsaved edits will be lost.";
+    using(var ready=await Task.Run(()=>new UpdateFile(release,progress,token))){
+     token.ThrowIfCancellationRequested();
+     cancel.IsEnabled=false;
+     check.Content="Updating…";
+     ready.Launch();
+    }
+    busy=false;
+    w.Close();
    }catch(Exception e){
     bool cancelled=download!=null && download.IsCancellationRequested;
-    if(!cancelled)release=null;
-    reset();
+    release=null;
     message.Text=cancelled ? "Update cancelled." : "Update failed · "+e.Message;
    }finally{
-    if(download!=null){download.Dispose();download=null;}
+    if(download!=null){
+     download.Dispose();
+     download=null;
+     busy=false;
+     if(!closed)Refresh();
+    }
+    cancel.Visibility=Visibility.Collapsed;
+    check.Content=release==null ? "Check for updates" : "Update";
+    check.ToolTip=release==null ? "Check GitHub for newer versions" : "Download, install and restart Rare Cut";
     check.IsEnabled=true;
    }
   };
  }
-
  void SetupInfo(){
   var info=Find<System.Windows.Controls.Primitives.ToggleButton>("Info");
   var panel=Find<System.Windows.Controls.Primitives.Popup>("InfoPanel");
