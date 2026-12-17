@@ -21,11 +21,12 @@ Compression=lzma2/max
 CloseApplicationsFilter=RareCut.exe
 
 [Files]
+Source: "design\RareCutter.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\RareCut.exe"; DestDir: "{app}"; Flags: ignoreversion nocompression
 Source: "dependencies\*-LICENSE.txt"; DestDir: "{app}\licenses"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\Rare Cut"; Filename: "{app}\RareCut.exe"
+Name: "{userprograms}\Rare Cut"; Filename: "{app}\RareCut.exe"; IconFilename: "{app}\RareCutter.ico"
 
 [Run]
 Filename: "{app}\RareCut.exe"; Parameters: "--refresh-integration"; Flags: runhidden waituntilterminated

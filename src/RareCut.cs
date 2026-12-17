@@ -20,7 +20,7 @@ using Windows.Media.Transcoding;
 using System.Threading.Tasks;
 using System.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("21.15.0.0")]
+[assembly: System.Reflection.AssemblyVersion("21.16.0.0")]
 [assembly: System.Reflection.AssemblyProduct("Rare Cut")]
 
 static class AsyncBridge {
