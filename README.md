@@ -4,7 +4,9 @@ Rare Cut est un éditeur vidéo Windows x64 en C# et WPF, avec une interface en 
 
 ## Démarrage
 
-- Télécharge **RareCut-Setup-v21.11.exe** dans [la version 21.11](https://github.com/1600miai-cmyk/rare-cutter/releases/tag/v21.11) pour Windows 11 x64. Lance cet installateur puis ouvre **Rare Cut** depuis le menu Démarrer et dépose un MP4 dans la fenêtre. Le moteur et le paquet du menu contextuel sont inclus.
+Si la vérification des mises à jour échoue avec une erreur SSL/TLS en 21.11, installe manuellement la 21.12 une fois pour rétablir la connexion à GitHub.
+
+- Télécharge **RareCut-Setup-v21.12.exe** dans [la version 21.12](https://github.com/1600miai-cmyk/rare-cutter/releases/tag/v21.12) pour Windows 11 x64. Lance cet installateur puis ouvre **Rare Cut** depuis le menu Démarrer et dépose un MP4 dans la fenêtre. Le moteur et le paquet du menu contextuel sont inclus.
 - Pour retirer Rare Cut, utilise **Paramètres → Applications → Applications installées → Rare Cut**.
 - Dans la fiche **I**, **Check for updates** consulte GitHub à la demande. Si une version plus récente existe, **View release** ouvre sa page de téléchargement. **Uninstall** retire l’intégration Windows après confirmation. Les exécutables portables restent sur le disque.
 - Les sorties vont dans `Vidéos\trimmed` et les doublons sont numérotés.

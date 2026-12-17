@@ -20,7 +20,7 @@ using Windows.Media.Transcoding;
 using System.Threading.Tasks;
 using System.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("21.11.0.0")]
+[assembly: System.Reflection.AssemblyVersion("21.12.0.0")]
 [assembly: System.Reflection.AssemblyProduct("Rare Cut")]
 
 static class AsyncBridge {
@@ -994,6 +994,8 @@ class RareCut {
  static readonly Version AppVersion=typeof(RareCut).Assembly.GetName().Version;
  const string UpdateRepo="1600miai-cmyk/rare-cutter";
  static Version LatestRelease(string repository){
+  // The legacy .NET Framework defaults only offer SSL 3.0 and TLS 1.0.
+  System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
   var request=System.Net.WebRequest.CreateHttp("https://api.github.com/repos/"+repository+"/releases/latest");
   request.UserAgent="RareCut/"+AppVersion;
   request.Accept="application/vnd.github+json";
