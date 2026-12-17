@@ -31,5 +31,54 @@ Name: "{userprograms}\Rare Cut"; Filename: "{app}\RareCut.exe"
 Filename: "{app}\RareCut.exe"; Parameters: "--refresh-integration"; Flags: runhidden waituntilterminated
 Filename: "{app}\RareCut.exe"; Description: "Launch Rare Cut"; Flags: postinstall nowait skipifsilent
 
+Filename: "{app}\RareCut.exe"; Parameters: "--updated ""{srcexe}"""; WorkingDir: "{app}"; Flags: nowait skipifnotsilent; Check: FromApp
+
 [UninstallRun]
 Filename: "{app}\RareCut.exe"; Parameters: "--remove-integration"; Flags: runhidden waituntilterminated; RunOnceId: "RemoveExplorer"
+
+[Code]
+var
+  UpdateComplete: Boolean;
+function FromApp: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:FROMAPP|0}') = '1');
+end;
+
+function OpenProcess(Access: LongWord; Inherit: Boolean; Pid: LongWord): THandle;
+  external 'OpenProcess@kernel32.dll stdcall';
+function WaitForSingleObject(Handle: THandle; Milliseconds: LongWord): LongWord;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Parent: THandle;
+  Pid: Integer;
+begin
+  Result := '';
+  if not FromApp then Exit;
+  Pid := StrToIntDef(ExpandConstant('{param:RARECUTPID|0}'), 0);
+  if Pid <= 0 then Exit;
+  Parent := OpenProcess($00100000, False, Pid);
+  if Parent <> 0 then
+  begin
+    try
+      if WaitForSingleObject(Parent, 30000) <> 0 then
+        Result := 'Rare Cut is still running.';
+    finally
+      CloseHandle(Parent);
+    end;
+  end;
+end;
+
+procedure CurStepChanged(Step: TSetupStep);
+begin
+  if Step = ssDone then UpdateComplete := True;
+end;
+
+procedure DeinitializeSetup;
+begin
+  if FromApp and not UpdateComplete then
+    MsgBox('Rare Cut could not finish updating. Close all Rare Cut windows and try again.', mbError, MB_OK);
+end;

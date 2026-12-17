@@ -20,7 +20,7 @@ using Windows.Media.Transcoding;
 using System.Threading.Tasks;
 using System.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("21.13.0.0")]
+[assembly: System.Reflection.AssemblyVersion("21.14.0.0")]
 [assembly: System.Reflection.AssemblyProduct("Rare Cut")]
 
 static class AsyncBridge {
@@ -53,7 +53,26 @@ class RareCut {
    ui.w.ContentRendered+=ui.LoadArgument;
    ui.startupFile=args[0];
   }
+  if(args.Length==2 && args[0]=="--updated")
+   ui.w.Loaded+=async delegate{await CleanupUpdate(args[1]);};
   app.Run(ui.w);
+ }
+ static async Task CleanupUpdate(string installer){
+  try{
+   var dir=Directory.GetParent(Path.GetFullPath(installer));
+   if(dir==null || dir.Parent==null ||
+      !String.Equals(dir.Parent.FullName.TrimEnd('\\'),Path.GetTempPath().TrimEnd('\\'),StringComparison.OrdinalIgnoreCase) ||
+      !System.Text.RegularExpressions.Regex.IsMatch(dir.Name,@"\ARareCut-[0-9a-f]{32}\z") ||
+      Path.GetFileName(installer)!="RareCut-Setup-v"+AppVersion.ToString(2)+".exe")return;
+   for(int attempt=0;attempt<20;attempt++){
+    await Task.Delay(500);
+    try{File.Delete(installer);Directory.Delete(dir.FullName);return;}
+    catch(IOException){}
+    catch(UnauthorizedAccessException){}
+   }
+  }catch(ArgumentException){}
+   catch(IOException){}
+   catch(NotSupportedException){}
  }
  string startupFile;
  void LoadArgument(object sender,EventArgs e){
@@ -1076,6 +1095,7 @@ class RareCut {
   }
   public void Launch(){
    using(var process=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file){
+    Arguments="/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /SP- /NOCANCEL /NOCLOSEAPPLICATIONS /FROMAPP=1 /RARECUTPID="+System.Diagnostics.Process.GetCurrentProcess().Id,
     UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(file)
    })){
     if(process==null)throw new IOException("Cannot start setup.");
@@ -1144,8 +1164,8 @@ class RareCut {
     ready=await Task.Run(()=>new UpdateFile(release,progress,token));
     if(closed || token.IsCancellationRequested){reset();message.Text="Update cancelled.";return;}
     check.Content="Install";
-    check.ToolTip="Close Rare Cut and launch setup";
-    message.Text="Install version "+release.Version+"? Rare Cut will close. Unsaved edits will be lost.";
+    check.ToolTip="Install and restart Rare Cut";
+    message.Text="Install version "+release.Version+"? Rare Cut will restart automatically. Unsaved edits will be lost.";
    }catch(Exception e){
     bool cancelled=download!=null && download.IsCancellationRequested;
     if(!cancelled)release=null;
