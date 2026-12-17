@@ -1,13 +1,19 @@
-# Rare Cut
+# Rare Cutter
 
-Rare Cut est un éditeur vidéo Windows x64 en C# et WPF, avec une interface en anglais. Il permet de découper un clip, de séparer plusieurs segments et de les exporter localement.
+Rare Cutter est un éditeur vidéo Windows x64 en C# et WPF, avec une interface en anglais. Il permet de découper un clip, de séparer plusieurs segments et de les exporter localement.
+
+## Reprendre le développement
+
+Commence par le **[manifeste de Rare Cutter](MANIFESTO.md)**. Il rassemble les captures, la direction artistique, les animations, les choix déjà validés et les tests à effectuer. Les fichiers [AGENTS.md](AGENTS.md) et [CLAUDE.md](CLAUDE.md) y renvoient.
+
+Si tu partages le projet dans une conversation, joins le dépôt complet ou donne accès aux sources et demande « Lis MANIFESTO.md et ses captures avant de modifier Rare Cutter. »
 
 ## Démarrage
 
-Si la vérification des mises à jour échoue avec une erreur SSL/TLS en 21.11, installe manuellement la 21.16 une fois pour rétablir la connexion à GitHub.
+Si la vérification des mises à jour échoue avec une erreur SSL/TLS en 21.11, installe manuellement la dernière version une fois pour rétablir la connexion à GitHub.
 
-- Télécharge **RareCut-Setup-v21.16.exe** dans [la version 21.16](https://github.com/1600miai-cmyk/rare-cutter/releases/tag/v21.16) pour Windows 11 x64. Lance cet installateur puis ouvre **Rare Cut** depuis le menu Démarrer et dépose un MP4 dans la fenêtre. Le moteur et le paquet du menu contextuel sont inclus.
-- Pour retirer Rare Cut, utilise **Paramètres → Applications → Applications installées → Rare Cut**.
+- Télécharge le fichier **RareCut-Setup-v*.exe** dans [la dernière version publiée](https://github.com/1600miai-cmyk/rare-cutter/releases/latest) pour Windows 11 x64. Lance cet installateur puis ouvre **Rare Cutter** depuis le menu Démarrer et dépose un MP4 dans la fenêtre. Le moteur et le paquet du menu contextuel sont inclus.
+- Pour retirer Rare Cutter, utilise **Paramètres → Applications → Applications installées → Rare Cutter**.
 - Dans la fiche **I**, **Check for updates** consulte GitHub à la demande. Exporte tes modifications avant de cliquer sur **Update**. Ce clic confirme le téléchargement, la vérification SHA-256, puis la mise à jour silencieuse et le redémarrage. **Cancel** reste disponible pendant le téléchargement. Un lancement manuel du fichier Setup conserve l’assistant Windows. **Uninstall** retire l’intégration Windows après confirmation. Les exécutables portables restent sur le disque.
 - Les sorties vont dans `Vidéos\trimmed` et les doublons sont numérotés.
 - La timeline comporte deux poignées indépendantes de la tête de lecture. L’aperçu suit la poignée pendant le glissement, puis revient à sa position de lecture.
@@ -17,7 +23,7 @@ Si la vérification des mises à jour échoue avec une erreur SSL/TLS en 21.11, 
 
 ## Menu de l’Explorateur Windows 11
 
-Dans Rare Cut, clique sur **Install right-click** ou **Update right-click**. L’application inscrit **Rare Cut** dans **Open with** pour les fichiers MP4, MKV, MOV et M4V. Si le paquet doit être installé ou mis à jour, Windows demande l’autorisation administrateur. Le paquet ajoute **Trim with Rare Cutter** au premier menu contextuel. Rare Cut vérifie sa présence sur le compte Windows courant et conserve le détail d’un échec de déploiement dans `%LOCALAPPDATA%\Programs\RareCut`. La version installée utilise directement son exécutable pour le clic droit.
+Dans Rare Cutter, clique sur **Install right-click** ou **Update right-click**. L’application inscrit **Rare Cutter** dans **Open with** pour les fichiers MP4, MKV, MOV et M4V. Si le paquet doit être installé ou mis à jour, Windows demande l’autorisation administrateur. Le paquet ajoute **Trim with Rare Cutter** au premier menu contextuel. Rare Cutter vérifie sa présence sur le compte Windows courant et conserve le détail d’un échec de déploiement dans `%LOCALAPPDATA%\Programs\RareCut`. La version installée utilise directement son exécutable pour le clic droit.
 
 Si l’Explorateur conserve l’ancien menu, fermer la session et la rouvrir force son rechargement.
 
