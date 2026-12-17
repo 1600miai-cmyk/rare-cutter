@@ -38,7 +38,7 @@ public:
  }
  ULONG STDMETHODCALLTYPE AddRef() override{return InterlockedIncrement(&refs);}
  ULONG STDMETHODCALLTYPE Release() override{auto n=InterlockedDecrement(&refs);if(!n)delete this;return n;}
- HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray*,LPWSTR* title) override{return SHStrDupW(L"trim with Rare cutter",title);}
+ HRESULT STDMETHODCALLTYPE GetTitle(IShellItemArray*,LPWSTR* title) override{return SHStrDupW(L"Trim with Rare Cutter",title);}
  HRESULT STDMETHODCALLTYPE GetIcon(IShellItemArray*,LPWSTR* icon) override{
   if(!icon)return E_POINTER;
   *icon=nullptr;

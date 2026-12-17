@@ -7,7 +7,7 @@
  xmlns:desktop4="http://schemas.microsoft.com/appx/manifest/desktop/windows10/4"
  xmlns:desktop5="http://schemas.microsoft.com/appx/manifest/desktop/windows10/5"
  IgnorableNamespaces="uap uap10 rescap com desktop4 desktop5">
- <Identity Name="RareCut.CutterExplorer" Publisher="CN=Rare Cut, OID.2.25.311729368913984317654407730594956997722=1" Version="1.21.1.0" ProcessorArchitecture="x64"/>
+ <Identity Name="RareCut.CutterExplorer" Publisher="CN=Rare Cut, OID.2.25.311729368913984317654407730594956997722=1" Version="1.21.3.0" ProcessorArchitecture="x64"/>
  <Properties><DisplayName>Cutter</DisplayName><PublisherDisplayName>Rare Cut</PublisherDisplayName><Logo>Assets\Store.png</Logo></Properties>
  <Resources><Resource Language="en-us"/></Resources>
  <Dependencies><TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/></Dependencies>
@@ -16,7 +16,7 @@
    <uap:VisualElements DisplayName="Cutter" Description="Open a video in Rare Cut" Square150x150Logo="Assets\Large.png" Square44x44Logo="Assets\Small.png" BackgroundColor="transparent" AppListEntry="none"/>
    <Extensions>
     <com:Extension Category="windows.comServer">
-     <com:ComServer><com:SurrogateServer DisplayName="trim with Rare cutter">
+     <com:ComServer><com:SurrogateServer DisplayName="Trim with Rare Cutter">
       <com:Class Id="52AA6C8D-907F-4C4B-8841-178733104059" Path="CutterMenu.dll" ThreadingModel="STA"/>
      </com:SurrogateServer></com:ComServer>
     </com:Extension>

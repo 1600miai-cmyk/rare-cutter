@@ -20,7 +20,7 @@ using Windows.Media.Transcoding;
 using System.Threading.Tasks;
 using System.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("21.7.0.0")]
+[assembly: System.Reflection.AssemblyVersion("21.11.0.0")]
 [assembly: System.Reflection.AssemblyProduct("Rare Cut")]
 
 static class AsyncBridge {
@@ -34,6 +34,17 @@ static class AsyncBridge {
 }
 class RareCut {
  [STAThread] public static void Main(string[] args) {
+  if(args.Length==1 && (args[0]=="--refresh-integration" || args[0]=="--remove-integration")){
+   try{
+    string registered=Registry.GetValue(@"HKEY_CURRENT_USER\"+ExplorerSettings,"Executable",null) as string;
+    if(args[0]=="--refresh-integration"){
+     if(registered!=null && HasExplorerPackage())InstallExplorerAction();
+    }else if(String.Equals(registered,AppPath,StringComparison.OrdinalIgnoreCase)){
+     RemoveExplorerAction();
+    }
+   }catch(Exception e){Console.Error.WriteLine(e.Message);Environment.ExitCode=1;}
+   return;
+  }
   if(args.Length==1 && args[0]=="--test") { try { var testUi=new RareCut(); testUi.Init(); testUi.TestTimeline(); SynchronizationContext.SetSynchronizationContext(null); Test().GetAwaiter().GetResult(); } catch(Exception e){File.WriteAllText("work/test-error.txt",e.ToString()); Environment.ExitCode=1;} return; }
   var app=new Application();
   var ui=new RareCut();
@@ -357,15 +368,12 @@ class RareCut {
  w.AllowDrop=true; w.Drop+=(s,e)=>{if(!busy && e.Data.GetDataPresent(DataFormats.FileDrop)){var files=(string[])e.Data.GetData(DataFormats.FileDrop);if(files.Length==1)Load(files[0]);}};
  play.Click+=delegate{Toggle();}; SetupTimeline(); save.Click+=delegate{Save();};
 
- w.Closed+=delegate{if(analysis!=null)analysis.Cancel();};
- var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(30)};
- timer.Tick+=delegate{
-  if(!playing)return;
+ w.Closed+=delegate{playbackTimer.Stop();if(analysis!=null)analysis.Cancel();};
+ playbackTimer.Tick+=delegate{
   position=ClampToSelection(video.Position.TotalSeconds);
   if(position>=right){Pause();position=right;ShowFrame();}
   Draw();
  };
- timer.Start();
  w.PreviewKeyDown+=(s,e)=>{if(clip==null||busy)return;
   if(e.Key==System.Windows.Input.Key.C && System.Windows.Input.Keyboard.Modifiers==System.Windows.Input.ModifierKeys.None){
    if(!e.IsRepeat)Cut(false);
@@ -380,7 +388,8 @@ class RareCut {
   switch(e.Key){case System.Windows.Input.Key.I:Mark(true);break;case System.Windows.Input.Key.O:Mark(false);break;case System.Windows.Input.Key.Space:Toggle();break;default:return;}e.Handled=true;};
  w.Closing+=(s,e)=>{if(busy || installing)e.Cancel=true;}; Refresh();
  }
- void Pause(){video.Pause();playing=false;play.Content="Play";}
+ readonly DispatcherTimer playbackTimer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(30)};
+ void Pause(){playbackTimer.Stop();video.Pause();playing=false;play.Content="Play";}
  Canvas rail;
  Border startGrip,endGrip,selection,cursor;
  enum Drag { None, Start, End, Position }
@@ -620,6 +629,7 @@ class RareCut {
    Draw();
    video.Play();
    playing=true;
+   playbackTimer.Start();
    play.Content="Pause";
   }
   ShowPlaybackBadge();
@@ -864,8 +874,8 @@ class RareCut {
  const string LegacyVerb=@"Software\Classes\SystemFileAssociations\video\shell\RareCut.Cutter";
  const string ExplorerSettings=@"Software\RareCut\Explorer";
  const string ExplorerPackageFamily="RareCut.CutterExplorer_yd74j38arpjq0";
- const string ExplorerCommandTitle="trim with Rare cutter";
- static readonly Version ExplorerPackageVersion=new Version(1,21,1,0);
+ const string ExplorerCommandTitle="Trim with Rare Cutter";
+ static readonly Version ExplorerPackageVersion=new Version(1,21,3,0);
  bool installing;
 
  [DllImport("shell32.dll")]
@@ -918,9 +928,12 @@ class RareCut {
   return "-NoProfile -NonInteractive -EncodedCommand "+
    Convert.ToBase64String(System.Text.Encoding.Unicode.GetBytes(script));
  }
- static void InstallExplorerAction(){
-  var source=System.Reflection.Assembly.GetExecutingAssembly().Location;
-  var folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","RareCut");
+ static string AppPath {get{return typeof(RareCut).Assembly.Location;}}
+ static string InstallRoot {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","RareCut");}}
+ static bool Installed {get{return String.Equals(AppPath,Path.Combine(InstallRoot,"app","RareCut.exe"),StringComparison.OrdinalIgnoreCase);}}
+
+ static string ExplorerExecutable(string folder){
+  if(Installed)return AppPath;
   string build=typeof(RareCut).Module.ModuleVersionId.ToString("N");
   var buildFolder=Path.Combine(folder,build);
   Directory.CreateDirectory(buildFolder);
@@ -928,12 +941,18 @@ class RareCut {
   if(!File.Exists(exe)){
    var temp=Path.Combine(buildFolder,Guid.NewGuid().ToString("N")+".tmp");
    try{
-    File.Copy(source,temp);
+    File.Copy(AppPath,temp);
     try{File.Move(temp,exe);}
     catch(IOException){if(!File.Exists(exe))throw;}
    }finally{if(File.Exists(temp))File.Delete(temp);}
   }
 
+  return exe;
+ }
+
+ static void InstallExplorerAction(){
+  var folder=InstallRoot;
+  var exe=ExplorerExecutable(folder);
   RegisterOpenWith(exe);
   using(var key=Registry.CurrentUser.CreateSubKey(ExplorerSettings))key.SetValue("Executable",exe);
   try{
@@ -1059,7 +1078,7 @@ class RareCut {
     if(key!=null)key.DeleteValue("RareCut.Video",false);
   }
   const string apps=@"Software\Classes\Applications\";
-  var root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","RareCut")+"\\";
+  var root=InstallRoot+"\\";
   using(var entries=user.OpenSubKey(apps.TrimEnd('\\'))){
    if(entries!=null)foreach(string name in entries.GetSubKeyNames()){
     if(!System.Text.RegularExpressions.Regex.IsMatch(name,@"^(RareCut|Cutter-[a-fA-F0-9]{32})\.exe$"))continue;
@@ -1088,7 +1107,7 @@ class RareCut {
    button.Content="Installing…";
    try{
     await Task.Run((Action)InstallExplorerAction);
-    status.Text="Ready · Right-click a video → "+ExplorerCommandTitle;
+    status.Text=clip==null ? String.Empty : "Ready · Right-click a video → "+ExplorerCommandTitle;
    }catch(Exception e){
     status.Text="Could not set up "+ExplorerCommandTitle+" · "+e.Message;
    }finally{
@@ -1266,17 +1285,35 @@ class RareCut {
    folder=Path.Combine(Path.GetTempPath(),"RareCut-"+Guid.NewGuid().ToString("N"));
    Directory.CreateDirectory(folder);
    try{
-    using(var resource=typeof(RareCut).Assembly.GetManifestResourceStream("engine.zip"))
-    using(var archive=new System.IO.Compression.ZipArchive(resource)){
-     foreach(var entry in archive.Entries){
-      token.ThrowIfCancellationRequested();
-      var file=Path.Combine(folder,entry.FullName);
-      Directory.CreateDirectory(Path.GetDirectoryName(file));
-      using(var input=entry.Open())
-      using(var output=File.Create(file))input.CopyTo(output);
-     }
-    }
+    ExtractEngine();
    }catch{Dispose();throw;}
+  }
+
+  void ExtractEngine(){
+   // Stream directly from the assembly to the Windows archive reader.
+   token.ThrowIfCancellationRequested();
+   var info=new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"tar.exe"),"-xf -"){
+    UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=folder,
+    RedirectStandardInput=true,RedirectStandardError=true
+   };
+   using(var resource=typeof(RareCut).Assembly.GetManifestResourceStream("engine.tar.xz"))
+   using(var extractor=System.Diagnostics.Process.Start(info)){
+    var errors=extractor.StandardError.ReadToEndAsync();
+    try{
+     using(var input=extractor.StandardInput.BaseStream){
+      var buffer=new byte[81920];
+      int count;
+      while((count=resource.Read(buffer,0,buffer.Length))>0){
+       token.ThrowIfCancellationRequested();
+       input.Write(buffer,0,count);
+      }
+     }
+    }finally{
+     extractor.WaitForExit();
+    }
+    token.ThrowIfCancellationRequested();
+    if(extractor.ExitCode!=0)throw new IOException("Video engine extraction failed · "+errors.Result.Trim());
+   }
   }
 
   public void Dispose(){
@@ -1487,7 +1524,7 @@ class RareCut {
   <StackPanel x:Name='WindowTools' DockPanel.Dock='Right' Orientation='Horizontal'>
    <StackPanel Orientation='Horizontal' Margin='0,0,4,0' VerticalAlignment='Center'>
    <Button x:Name='Explorer'/>
-   <Button x:Name='Replay' ToolTip='NVIDIA Replay · Settings → Video capture' Content='⚙  NVIDIA Replay'/>
+   <Button x:Name='Replay' ToolTip='NVIDIA Replay · Settings → Video capture' Content='NVIDIA Replay'/>
    <Button x:Name='Open' Content='Open clip' Visibility='Collapsed'/>
    </StackPanel>
    <Button x:Name='Minimize' Style='{StaticResource CaptionButton}' Content='&#xE921;' ToolTip='Minimize' AutomationProperties.Name='Minimize'/>

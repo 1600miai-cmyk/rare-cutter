@@ -4,7 +4,8 @@ Rare Cut est un éditeur vidéo Windows x64 en C# et WPF, avec une interface en 
 
 ## Démarrage
 
-- Lance `bin/RareCut.exe` après compilation et dépose un MP4 dans la fenêtre.
+- Télécharge **RareCut-Setup-v21.11.exe** dans [la version 21.11](https://github.com/1600miai-cmyk/rare-cutter/releases/tag/v21.11) pour Windows 11 x64. Lance cet installateur puis ouvre **Rare Cut** depuis le menu Démarrer et dépose un MP4 dans la fenêtre. Le moteur et le paquet du menu contextuel sont inclus.
+- Pour retirer Rare Cut, utilise **Paramètres → Applications → Applications installées → Rare Cut**.
 - Dans la fiche **I**, **Check for updates** consulte GitHub à la demande. Si une version plus récente existe, **View release** ouvre sa page de téléchargement. **Uninstall** retire l’intégration Windows après confirmation. Les exécutables portables restent sur le disque.
 - Les sorties vont dans `Vidéos\trimmed` et les doublons sont numérotés.
 - La timeline comporte deux poignées indépendantes de la tête de lecture. L’aperçu suit la poignée pendant le glissement, puis revient à sa position de lecture.
@@ -14,7 +15,7 @@ Rare Cut est un éditeur vidéo Windows x64 en C# et WPF, avec une interface en 
 
 ## Menu de l’Explorateur Windows 11
 
-Dans Rare Cut, clique sur **Install right-click** ou **Update right-click**. L’application inscrit **Rare Cut** dans **Open with** pour les fichiers MP4, MKV, MOV et M4V. Si le paquet doit être installé ou mis à jour, Windows demande l’autorisation administrateur. Le paquet ajoute **trim with Rare cutter** au premier menu contextuel. Rare Cut vérifie sa présence sur le compte Windows courant et conserve le détail d’un échec de déploiement dans `%LOCALAPPDATA%\Programs\RareCut`. Le bouton met à jour le chemin de la copie locale de l’exécutable.
+Dans Rare Cut, clique sur **Install right-click** ou **Update right-click**. L’application inscrit **Rare Cut** dans **Open with** pour les fichiers MP4, MKV, MOV et M4V. Si le paquet doit être installé ou mis à jour, Windows demande l’autorisation administrateur. Le paquet ajoute **Trim with Rare Cutter** au premier menu contextuel. Rare Cut vérifie sa présence sur le compte Windows courant et conserve le détail d’un échec de déploiement dans `%LOCALAPPDATA%\Programs\RareCut`. La version installée utilise directement son exécutable pour le clic droit.
 
 Si l’Explorateur conserve l’ancien menu, fermer la session et la rouvrir force son rechargement.
 
@@ -22,8 +23,10 @@ Si l’Explorateur conserve l’ancien menu, fermer la session et la rouvrir for
 
 ## Compiler
 
-- Prépare `dependencies/engine.zip` avec `ffmpeg.exe`, `rife-ncnn-vulkan.exe`, `vcomp140.dll`, les licences et le dossier de modèle `rife-v4.6` à la racine. Construis ensuite le paquet Windows avec la commande ci-dessous.
+- Pour recompiler la version publiée, place les deux fichiers `engine.zip` et `CutterMenu.msix` de la même version dans `dependencies/`. Pour préparer tes propres dépendances, prépare `dependencies/engine.zip` avec `ffmpeg.exe`, `rife-ncnn-vulkan.exe`, `vcomp140.dll`, les licences et le dossier de modèle `rife-v4.6` à la racine. Construis ensuite le paquet Windows avec la commande ci-dessous.
 - Lance `build.ps1` dans PowerShell depuis le dossier du projet. Il produit `bin/RareCut.exe` en utilisant le compilateur .NET Framework et les métadonnées Windows.
+- La première compilation compresse le moteur avec tar.exe et XZ sous Windows 11. Le cache local dans `work/` est indexé par le SHA-256 du ZIP. Le rendu à fréquence personnalisée extrait le moteur dans un dossier temporaire avec tar.exe.
+- Pour générer un installateur, exécute `ISCC.exe RareCut.iss` avec Inno Setup 6.7.3 après compilation. Le fichier `RareCut-Setup-v*.exe` apparaît dans `bin/`.
 - Pour modifier l’extension native, utilise `build-menu.ps1 -Zig <chemin-vers-zig.exe> -MakeAppx <chemin-vers-makeappx.exe>` avec Zig 0.14.1 et MakeAppx du SDK Windows x64. Relance ensuite `build.ps1` pour intégrer le paquet.
 - Pour tester une compilation, crée un dossier `work` et lance `bin/RareCut.exe --test` depuis la racine. Un échec écrit `work/test-error.txt`. Les fichiers de test sont synthétiques.
 - Pour une prochaine version du paquet, incrémente la version dans le manifeste et dans la vérification d’installation du code C#.
