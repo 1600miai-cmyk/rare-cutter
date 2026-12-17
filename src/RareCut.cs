@@ -20,7 +20,7 @@ using Windows.Media.Transcoding;
 using System.Threading.Tasks;
 using System.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("21.12.0.0")]
+[assembly: System.Reflection.AssemblyVersion("21.13.0.0")]
 [assembly: System.Reflection.AssemblyProduct("Rare Cut")]
 
 static class AsyncBridge {
@@ -993,24 +993,169 @@ class RareCut {
 
  static readonly Version AppVersion=typeof(RareCut).Assembly.GetName().Version;
  const string UpdateRepo="1600miai-cmyk/rare-cutter";
- static Version LatestRelease(string repository){
-  // The legacy .NET Framework defaults only offer SSL 3.0 and TLS 1.0.
+ sealed class ReleaseAsset {
+  public string name {get;set;}
+  public string digest {get;set;}
+  public long size {get;set;}
+ }
+ sealed class Release {
+  public string tag_name {get;set;}
+  public ReleaseAsset[] assets {get;set;}
+  public Version Version;
+  public ReleaseAsset Installer;
+ }
+ static System.Net.HttpWebRequest UpdateRequest(string url){
   System.Net.ServicePointManager.SecurityProtocol=System.Net.SecurityProtocolType.Tls12;
-  var request=System.Net.WebRequest.CreateHttp("https://api.github.com/repos/"+repository+"/releases/latest");
+  var request=System.Net.WebRequest.CreateHttp(url);
   request.UserAgent="RareCut/"+AppVersion;
+  request.Timeout=request.ReadWriteTimeout=30000;
+  return request;
+ }
+
+ static Release LatestRelease(){
+  var request=UpdateRequest("https://api.github.com/repos/"+UpdateRepo+"/releases/latest");
   request.Accept="application/vnd.github+json";
-  request.Timeout=request.ReadWriteTimeout=12000;
+  request.AllowAutoRedirect=false;
   using(var response=request.GetResponse())
   using(var reader=new StreamReader(response.GetResponseStream())){
    var parser=new System.Web.Script.Serialization.JavaScriptSerializer();
-   var release=parser.Deserialize<Dictionary<string,object>>(reader.ReadToEnd());
-   object tag;
+   var release=parser.Deserialize<Release>(reader.ReadToEnd());
    Version version;
-   if(!release.TryGetValue("tag_name",out tag) ||
-      !Version.TryParse(Convert.ToString(tag).TrimStart('v','V'),out version))
+   if(release==null || String.IsNullOrEmpty(release.tag_name) ||
+      !Version.TryParse(release.tag_name.TrimStart('v'),out version) || release.tag_name!="v"+version)
     throw new InvalidDataException("Unknown release version.");
-   return version;
+   release.Version=version;
+   if(version<=AppVersion)return null;
+   string name="RareCut-Setup-v"+version+".exe";
+   var asset=Array.Find(release.assets ?? new ReleaseAsset[0],a=>a.name==name);
+   if(asset==null || asset.size<=0 || asset.size>512L*1024*1024 || asset.digest==null ||
+      !System.Text.RegularExpressions.Regex.IsMatch(asset.digest,@"\Asha256:[0-9a-f]{64}\z"))
+    throw new InvalidDataException("No verifiable installer for this release.");
+   release.Installer=asset;
+   return release;
   }
+ }
+
+ sealed class UpdateFile : IDisposable {
+  readonly string file;
+  FileStream verified;
+  bool launched;
+  public UpdateFile(Release release,IProgress<int> progress,CancellationToken token){
+   var asset=release.Installer;
+   file=Path.Combine(Path.GetTempPath(),"RareCut-"+Guid.NewGuid().ToString("N"),asset.name);
+   Directory.CreateDirectory(Path.GetDirectoryName(file));
+   try{
+    var request=UpdateRequest("https://github.com/"+UpdateRepo+"/releases/download/"+release.tag_name+"/"+asset.name);
+    using(token.Register(request.Abort))
+    using(var response=request.GetResponse()){
+     var uri=response.ResponseUri;
+     if(uri.Scheme!="https" || (uri.Host!="github.com" && !uri.Host.EndsWith(".githubusercontent.com",StringComparison.OrdinalIgnoreCase)))
+      throw new InvalidDataException("Unexpected download host.");
+     using(var input=response.GetResponseStream())
+     using(var output=new FileStream(file,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+      var buffer=new byte[81920];
+      int n,last=-1;
+      while((n=input.Read(buffer,0,buffer.Length))>0){
+       token.ThrowIfCancellationRequested();
+       if(output.Position+n>asset.size)throw new InvalidDataException("Unexpected installer size.");
+       output.Write(buffer,0,n);
+       int percent=(int)(100*output.Position/asset.size);
+       if(percent!=last){progress.Report(percent);last=percent;}
+      }
+      if(output.Position!=asset.size)throw new InvalidDataException("Incomplete download.");
+     }
+    }
+    // Keep the verified file read-locked until the installer starts.
+    verified=File.OpenRead(file);
+    using(var hash=System.Security.Cryptography.SHA256.Create()){
+     string digest="sha256:"+BitConverter.ToString(hash.ComputeHash(verified)).Replace("-","");
+     if(!String.Equals(digest,asset.digest,StringComparison.OrdinalIgnoreCase))
+      throw new InvalidDataException("Installer verification failed.");
+    }
+   }catch{Dispose();throw;}
+  }
+  public void Launch(){
+   using(var process=System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(file){
+    UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(file)
+   })){
+    if(process==null)throw new IOException("Cannot start setup.");
+    launched=true;
+   }
+  }
+  public void Dispose(){
+   if(verified!=null)verified.Dispose();
+   if(launched)return;
+   try{File.Delete(file);Directory.Delete(Path.GetDirectoryName(file));}
+   catch(IOException){}
+   catch(UnauthorizedAccessException){}
+  }
+ }
+
+ void SetupUpdates(){
+  var check=Find<Button>("CheckUpdates");
+  var cancel=Find<Button>("CancelUpdate");
+  var message=Find<TextBlock>("InfoMessage");
+  Release release=null;
+  UpdateFile ready=null;
+  CancellationTokenSource download=null;
+  bool closed=false;
+  Action reset=delegate{
+   if(ready!=null){ready.Dispose();ready=null;}
+   cancel.Visibility=Visibility.Collapsed;
+   check.Content=release==null ? "Check for updates" : "Update";
+   check.ToolTip=release==null ? "Check GitHub for newer versions" : "Download the installer";
+  };
+  w.Closed+=delegate{
+   closed=true;
+   if(download!=null)download.Cancel();
+   if(ready!=null)ready.Dispose();
+  };
+  cancel.Click+=delegate{
+   if(download!=null){download.Cancel();return;}
+   reset();
+   message.Text="Update cancelled.";
+  };
+  check.Click+=async delegate{
+   check.IsEnabled=false;
+   try{
+    if(ready!=null){
+     if(busy || installing){message.Text="Finish the current task before installing.";return;}
+     ready.Launch();
+     w.Close();
+     return;
+    }
+    if(release==null){
+     message.Text="Checking GitHub…";
+     release=await Task.Run(()=>LatestRelease());
+     reset();
+     message.Text=release==null ? "Rare Cut is up to date." :
+      "Version "+release.Version+" available · "+(release.Installer.size/1000000.0).ToString("0.0")+" MB";
+     return;
+    }
+    cancel.Visibility=Visibility.Visible;
+    check.Content="Downloading…";
+    message.Text="Downloading version "+release.Version+"…";
+    download=new CancellationTokenSource();
+    var token=download.Token;
+    var progress=new Progress<int>(value=>{
+     if(download!=null && !token.IsCancellationRequested)
+      check.Content=value==100 ? "Verifying…" : "Downloading "+value+"%";
+    });
+    ready=await Task.Run(()=>new UpdateFile(release,progress,token));
+    if(closed || token.IsCancellationRequested){reset();message.Text="Update cancelled.";return;}
+    check.Content="Install";
+    check.ToolTip="Close Rare Cut and launch setup";
+    message.Text="Install version "+release.Version+"? Rare Cut will close. Unsaved edits will be lost.";
+   }catch(Exception e){
+    bool cancelled=download!=null && download.IsCancellationRequested;
+    if(!cancelled)release=null;
+    reset();
+    message.Text=cancelled ? "Update cancelled." : "Update failed · "+e.Message;
+   }finally{
+    if(download!=null){download.Dispose();download=null;}
+    check.IsEnabled=true;
+   }
+  };
  }
 
  void SetupInfo(){
@@ -1023,27 +1168,7 @@ class RareCut {
   w.PreviewKeyDown+=(s,e)=>{
    if(panel.IsOpen && e.Key==System.Windows.Input.Key.Escape){panel.IsOpen=false;e.Handled=true;}
   };
-  var check=Find<Button>("CheckUpdates");
-  bool updateAvailable=false;
-  check.Click+=async delegate{
-   check.IsEnabled=false;
-   var message=Find<TextBlock>("InfoMessage");
-   try{
-    if(updateAvailable){
-     System.Diagnostics.Process.Start("https://github.com/"+UpdateRepo+"/releases/latest");
-     return;
-    }
-    message.Text="Checking GitHub…";
-    var latest=await Task.Run(()=>LatestRelease(UpdateRepo));
-    updateAvailable=latest>AppVersion;
-    message.Text=updateAvailable ? "Version "+latest+" is available on GitHub." : "Rare Cut is up to date.";
-    if(updateAvailable){
-     check.Content="View release";
-     check.ToolTip="Open the latest release on GitHub";
-    }
-   }catch(Exception e){message.Text="Check failed · "+e.Message;}
-   finally{check.IsEnabled=true;}
-  };
+  SetupUpdates();
   Find<Button>("Uninstall").Click+=async delegate{
    if(busy || installing)return;
    panel.IsOpen=false;
@@ -1600,6 +1725,7 @@ class RareCut {
        <Grid.ColumnDefinitions><ColumnDefinition Width='130'/><ColumnDefinition Width='8'/><ColumnDefinition/></Grid.ColumnDefinitions>
        <Button x:Name='CheckUpdates' Content='Check for updates' Background='Black' Foreground='White' ToolTip='Check GitHub for newer versions'/>
        <Button x:Name='Uninstall' Grid.Column='2' Content='Uninstall' Background='#EEE' Foreground='Black' ToolTip='Remove the Windows integration'/>
+       <Button x:Name='CancelUpdate' Grid.Column='2' Content='Cancel' Visibility='Collapsed' Background='#EEE' Foreground='Black'/>
       </Grid>
       <TextBlock x:Name='InfoMessage' Margin='3,12,3,0' TextWrapping='Wrap' Foreground='#777' LineHeight='18'
                  Text='Video processing runs on your PC. Your clips stay on this device.'/>
