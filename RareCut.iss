@@ -43,7 +43,7 @@ Filename: "{app}\RareCut.exe"; Parameters: "--remove-integration"; Flags: runhid
 
 [Code]
 var
-  UpdateComplete, AlreadyThere: Boolean;
+  UpdateComplete, AlreadyThere, StillOpen: Boolean;
 
 // The shared window of the Rare apps starts this installer from a temporary copy and gives the real path.
 function SetupFile(Param: String): String;
@@ -89,8 +89,8 @@ begin
   if Parent <> 0 then
   begin
     try
-      if WaitForSingleObject(Parent, 30000) <> 0 then
-        Result := 'Rare Cutter is still running.';
+      StillOpen := WaitForSingleObject(Parent, 30000) <> 0;
+      if StillOpen then Result := 'Rare Cutter is still running.';
     finally
       CloseHandle(Parent);
     end;
@@ -111,6 +111,6 @@ begin
   begin
     MsgBox('Rare Cutter could not finish updating. Close all Rare Cutter windows and try again.', mbError, MB_OK);
     App := ExpandConstant('{localappdata}\Programs\RareCut\app\RareCut.exe');
-    if FileExists(App) then Exec(App, '', '', SW_SHOW, ewNoWait, Code);
+    if FileExists(App) and not StillOpen then Exec(App, '', '', SW_SHOW, ewNoWait, Code);
   end;
 end;
