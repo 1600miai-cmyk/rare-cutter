@@ -20,8 +20,9 @@ using Windows.Media.Transcoding;
 using System.Threading.Tasks;
 using System.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("21.16.0.0")]
-[assembly: System.Reflection.AssemblyProduct("Rare Cut")]
+[assembly: System.Reflection.AssemblyVersion("21.18.0.0")]
+[assembly: System.Reflection.AssemblyTitle("Rare Cutter")]
+[assembly: System.Reflection.AssemblyProduct("Rare Cutter")]
 
 static class AsyncBridge {
  public static Task<T> Resolve<T>(this IAsyncOperation<T> operation) {
@@ -78,7 +79,10 @@ class RareCut {
  void LoadArgument(object sender,EventArgs e){
   w.ContentRendered-=LoadArgument;
   if(File.Exists(startupFile))Load(Path.GetFullPath(startupFile));
-  else status.Text="Video not found · "+startupFile;
+  else{
+   if(Find<Viewbox>("EmptyState").Visibility!=Visibility.Visible)ShowHome();
+   status.Text="Video not found · "+startupFile;
+  }
  }
 
  Button quality;
@@ -127,7 +131,7 @@ class RareCut {
   menu.IsOpen=true;
  }
 
- static async Task<string> Export(MediaClip clip,double start,double end,string output,int target,IProgress<double> progress) {
+ static async Task<string> Export(MediaClip clip,double start,double end,string output,int target,IProgress<double> progress,CancellationToken token) {
   var part=clip.Clone();
   part.TrimTimeFromStart=TimeSpan.FromSeconds(start);
   part.TrimTimeFromEnd=TimeSpan.FromTicks(Math.Max(0,clip.OriginalDuration.Ticks-TimeSpan.FromSeconds(end).Ticks));
@@ -138,7 +142,15 @@ class RareCut {
   try {
    using(File.Create(temp)){}
    var file=await StorageFile.GetFileFromPathAsync(temp).Resolve<StorageFile>();
-   var result=await edit.RenderToFileAsync(file,MediaTrimmingPreference.Precise,profile).Resolve(progress);
+   token.ThrowIfCancellationRequested();
+   var render=edit.RenderToFileAsync(file,MediaTrimmingPreference.Precise,profile);
+   var rendering=render.Resolve(progress);
+   TranscodeFailureReason result;
+   using(token.Register(render.Cancel)){
+    try{result=await rendering;}
+    catch(Exception){token.ThrowIfCancellationRequested();throw;}
+   }
+   token.ThrowIfCancellationRequested();
    if(result!=TranscodeFailureReason.None) throw new Exception(result.ToString());
    return PublishClip(temp,output);
   } finally {if(File.Exists(temp)) File.Delete(temp);}
@@ -175,7 +187,7 @@ class RareCut {
   var destination=ExportDestination(videos,fixture);
   foreach(int target in new int[]{0,720,480}){
 
-  path=await Export(loaded,0.5,2,destination,target,null);
+  path=await Export(loaded,0.5,2,destination,target,null,CancellationToken.None);
   if(target==480 && !path.EndsWith(" (3).mp4"))throw new Exception(path);
   var read=await MediaClip.CreateFromFileAsync(await StorageFile.GetFileFromPathAsync(path).Resolve<StorageFile>()).Resolve<MediaClip>();
   var actual=read.GetVideoEncodingProperties();
@@ -528,14 +540,87 @@ class RareCut {
   scale.BeginAnimation(ScaleTransform.ScaleXProperty,motion);
   scale.BeginAnimation(ScaleTransform.ScaleYProperty,motion);
  }
- static void Reveal(FrameworkElement element){
+ // Hold the first frame during the stagger, then return to the normal WPF value.
+ static DoubleAnimationUsingKeyFrames Ease(double from,double to,int ms,int delay=0){
+  var animation=new DoubleAnimationUsingKeyFrames{FillBehavior=FillBehavior.Stop};
+  animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(from,TimeSpan.Zero));
+  if(delay>0)animation.KeyFrames.Add(new DiscreteDoubleKeyFrame(from,TimeSpan.FromMilliseconds(delay)));
+  animation.KeyFrames.Add(new EasingDoubleKeyFrame(to,TimeSpan.FromMilliseconds(ms+delay),soft));
+  return animation;
+ }
+ static void Rise(FrameworkElement element,int delay,bool hero=false){
   if(!SystemParameters.ClientAreaAnimation)return;
+  int duration=hero ? 900 : 450;
   var offset=new TranslateTransform();
   element.RenderTransform=offset;
-  offset.BeginAnimation(TranslateTransform.YProperty,Spring(8,0,260,24));
-  element.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(0,1,TimeSpan.FromMilliseconds(350)){
-   EasingFunction=soft,FillBehavior=FillBehavior.Stop
-  });
+  offset.BeginAnimation(TranslateTransform.YProperty,Ease(hero ? 24 : 6,0,duration,delay));
+  element.BeginAnimation(UIElement.OpacityProperty,Ease(0,1,duration,delay));
+  if(!hero)return;
+  var blur=new System.Windows.Media.Effects.BlurEffect{Radius=0};
+  element.Effect=blur;
+  var focus=Ease(6,0,duration,delay);
+  focus.Completed+=delegate{if(element.Effect==blur)element.Effect=null;};
+  blur.BeginAnimation(System.Windows.Media.Effects.BlurEffect.RadiusProperty,focus);
+ }
+ void ShowHome(){
+  var home=Find<Viewbox>("EmptyState");
+  home.Visibility=Visibility.Visible;
+  Rise(Find<TextBlock>("HomeTitle"),0,true);
+  Rise(Find<TextBlock>("HomeHint"),160,true);
+ }
+ async Task LeavePage(){
+  if(!SystemParameters.ClientAreaAnimation)return;
+  if(clip!=null){
+   var veil=Find<Border>("VideoVeil");
+   double current=veil.Opacity;
+   veil.Opacity=1;
+   veil.BeginAnimation(UIElement.OpacityProperty,Ease(current,1,150));
+   await Task.Delay(150);
+   return;
+  }
+  var home=Find<Viewbox>("EmptyState");
+  if(home.Visibility!=Visibility.Visible)return;
+  var scale=ScaleFor(home);
+  var blur=new System.Windows.Media.Effects.BlurEffect();
+  home.Effect=blur;
+  home.BeginAnimation(UIElement.OpacityProperty,Ease(1,0,400));
+  blur.BeginAnimation(System.Windows.Media.Effects.BlurEffect.RadiusProperty,Ease(0,10,400));
+  var shrink=Ease(1,.94,500);
+  scale.BeginAnimation(ScaleTransform.ScaleXProperty,shrink);
+  scale.BeginAnimation(ScaleTransform.ScaleYProperty,shrink);
+  await Task.Delay(220);
+  home.Visibility=Visibility.Collapsed;
+  home.Effect=null;
+  home.BeginAnimation(UIElement.OpacityProperty,null);
+  home.RenderTransform=Transform.Identity;
+ }
+ void ShowEditor(bool first){
+  if(!SystemParameters.ClientAreaAnimation)return;
+  if(first)open.BeginAnimation(UIElement.OpacityProperty,Ease(0,1,350));
+  int delay=0;
+  foreach(FrameworkElement row in Find<StackPanel>("Editor").Children){
+   if(row.Visibility==Visibility.Collapsed)continue;
+   Rise(row,delay);
+   delay+=first ? 80 : 30;
+  }
+  Rise(status,delay);
+ }
+ static void Reveal(FrameworkElement element,bool info=false){
+  if(!SystemParameters.ClientAreaAnimation)return;
+  var scale=new ScaleTransform();
+  var offset=new TranslateTransform();
+  var group=new TransformGroup();
+  group.Children.Add(scale);
+  group.Children.Add(offset);
+  element.RenderTransformOrigin=new System.Windows.Point(.5,info ? 0 : .5);
+  element.RenderTransform=group;
+  var pop=new DoubleAnimationUsingKeyFrames{FillBehavior=FillBehavior.Stop};
+  pop.KeyFrames.Add(new DiscreteDoubleKeyFrame(info ? .97 : .9,TimeSpan.Zero));
+  pop.KeyFrames.Add(new SplineDoubleKeyFrame(1,TimeSpan.FromMilliseconds(220),new KeySpline(.2,1.5,.4,1)));
+  scale.BeginAnimation(ScaleTransform.ScaleXProperty,pop);
+  scale.BeginAnimation(ScaleTransform.ScaleYProperty,pop);
+  if(info)offset.BeginAnimation(TranslateTransform.YProperty,Ease(-6,0,220));
+  element.BeginAnimation(UIElement.OpacityProperty,Ease(0,1,220));
  }
  [System.Runtime.InteropServices.DllImport("user32.dll")]
  static extern int GetWindowLong(IntPtr window,int index);
@@ -589,7 +674,12 @@ class RareCut {
    button.PreviewMouseLeftButtonDown+=delegate{PressMotion(button,.97,false);};
    button.LostMouseCapture+=delegate{PressMotion(button,1,true);};
   }
-  w.Loaded+=delegate{Reveal(Find<Viewbox>("EmptyState"));};
+  w.Loaded+=delegate{
+   Rise(Find<StackPanel>("Brand"),0);
+   Rise(Find<StackPanel>("Actions"),80);
+   if(File.Exists(startupFile))Find<Viewbox>("EmptyState").Visibility=Visibility.Collapsed;
+   else ShowHome();
+  };
   w.LocationChanged+=delegate{HideFeedback();};
   w.SizeChanged+=delegate{HideFeedback();};
   w.Deactivated+=delegate{HideFeedback();};
@@ -844,8 +934,10 @@ class RareCut {
  void Cut(bool undo){
   if(drag!=Drag.None)return;
   if(undo){
-   if(cuts.Count==0)return;
-   cuts.RemoveAt(cuts.Count-1);
+   // The last cut that can be seen: one hidden outside the selection would vanish unnoticed.
+   int last=cuts.FindLastIndex(p=>p>left && p<right);
+   if(last<0)return;
+   cuts.RemoveAt(last);
   }else{
    if(playing){
     position=ClampToSelection(video.Position.TotalSeconds);
@@ -922,15 +1014,15 @@ class RareCut {
   const string progId="RareCut.Video";
   string command="\""+exe+"\" \"%1\"";
   using(var app=Registry.CurrentUser.CreateSubKey(@"Software\Classes\Applications\"+Path.GetFileName(exe))){
-   app.SetValue("FriendlyAppName","Rare Cut");
+   app.SetValue("FriendlyAppName","Rare Cutter");
    using(var open=app.CreateSubKey(@"shell\open\command"))open.SetValue("",command);
    using(var supported=app.CreateSubKey("SupportedTypes")){
     foreach(var extension in VideoExtensions)supported.SetValue(extension,"");
    }
   }
   using(var key=Registry.CurrentUser.CreateSubKey(@"Software\Classes\"+progId)){
-   key.SetValue("","Rare Cut");
-   key.SetValue("FriendlyTypeName","Rare Cut");
+   key.SetValue("","Rare Cutter");
+   key.SetValue("FriendlyTypeName","Rare Cutter");
    using(var open=key.CreateSubKey(@"shell\open\command"))open.SetValue("",command);
   }
   foreach(var extension in VideoExtensions){
@@ -1133,13 +1225,13 @@ class RareCut {
     if(release==null){
      message.Text="Checking GitHub…";
      release=await Task.Run(()=>LatestRelease());
-     message.Text=release==null ? "Rare Cut is up to date." :
+     message.Text=release==null ? "Rare Cutter is up to date." :
       "Version "+release.Version+" available · "+(release.Installer.size/1000000.0).ToString("0.0")+
-      " MB. Update will restart Rare Cut. Unsaved edits will be lost.";
+      " MB. Update will restart Rare Cutter. Unsaved edits will be lost.";
      return;
     }
     if(busy || installing){
-     message.Text="Finish the current task first. Update restarts Rare Cut and discards unsaved edits.";
+     message.Text="Finish the current task first. Update restarts Rare Cutter and discards unsaved edits.";
      return;
     }
     download=new CancellationTokenSource();
@@ -1150,7 +1242,7 @@ class RareCut {
     cancel.Visibility=Visibility.Visible;
     check.Content="Downloading…";
     check.ToolTip=null;
-    message.Text="Downloading version "+release.Version+"… Rare Cut will restart automatically.";
+    message.Text="Downloading version "+release.Version+"… Rare Cutter will restart automatically.";
     var progress=new Progress<int>(value=>{
      if(download!=null && !token.IsCancellationRequested)
       check.Content=value==100 ? "Verifying…" : "Downloading "+value+"%";
@@ -1176,7 +1268,7 @@ class RareCut {
     }
     cancel.Visibility=Visibility.Collapsed;
     check.Content=release==null ? "Check for updates" : "Update";
-    check.ToolTip=release==null ? "Check GitHub for newer versions" : "Download, install and restart Rare Cut";
+    check.ToolTip=release==null ? "Check GitHub for newer versions" : "Download, install and restart Rare Cutter";
     check.IsEnabled=true;
    }
   };
@@ -1186,7 +1278,7 @@ class RareCut {
   var panel=Find<System.Windows.Controls.Primitives.Popup>("InfoPanel");
   WindowChrome.SetIsHitTestVisibleInChrome(info,true);
   Find<TextBlock>("InfoVersion").Text="Version "+AppVersion.ToString(2);
-  panel.Opened+=delegate{Reveal(Find<Border>("InfoCard"));};
+  panel.Opened+=delegate{Reveal(Find<Border>("InfoCard"),true);};
   w.Deactivated+=delegate{panel.IsOpen=false;};
   w.PreviewKeyDown+=(s,e)=>{
    if(panel.IsOpen && e.Key==System.Windows.Input.Key.Escape){panel.IsOpen=false;e.Handled=true;}
@@ -1195,14 +1287,14 @@ class RareCut {
   Find<Button>("Uninstall").Click+=async delegate{
    if(busy || installing)return;
    panel.IsOpen=false;
-   if(MessageBox.Show(w,"Remove the Rare Cut right-click command and Open with entries for this account? "+
-     "Your portable EXEs and videos will stay on disk.","Uninstall Rare Cut integration",
+   if(MessageBox.Show(w,"Remove the Rare Cutter right-click command and Open with entries for this account? "+
+     "Your portable EXEs and videos will stay on disk.","Uninstall Rare Cutter integration",
      MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)return;
    installing=true;
    Refresh();
    try{
     await Task.Run((Action)RemoveExplorerAction);
-    status.Text="Rare Cut integration removed.";
+    status.Text="Rare Cutter integration removed.";
    }catch(Exception e){status.Text="Uninstall failed · "+e.Message;}
    finally{
     installing=false;
@@ -1270,8 +1362,7 @@ class RareCut {
  async void RefreshExplorerButton(Button button){
   bool ready=false;
   try{ready=await Task.Run((Func<bool>)HasExplorerAction);}
-  catch(UnauthorizedAccessException){}
-  catch(COMException){}
+  catch(Exception){}   // Windows cannot tell: offer to install it, never close the app
   if(!button.Dispatcher.HasShutdownStarted)
    await button.Dispatcher.InvokeAsync(()=>{
     if(!installing)button.Content=ready ? "Update right-click" : "Install right-click";
@@ -1282,9 +1373,7 @@ class RareCut {
   veil.BeginAnimation(UIElement.OpacityProperty,null);
   veil.Opacity=0;
   if(SystemParameters.ClientAreaAnimation){
-   veil.BeginAnimation(UIElement.OpacityProperty,new DoubleAnimation(1,0,TimeSpan.FromMilliseconds(360)){
-    EasingFunction=soft,FillBehavior=FillBehavior.Stop
-   });
+   veil.BeginAnimation(UIElement.OpacityProperty,Ease(1,0,500,50));
   }
  }
 
@@ -1297,11 +1386,13 @@ class RareCut {
    var next=await MediaClip.CreateFromFileAsync(await StorageFile.GetFileFromPathAsync(file).Resolve<StorageFile>()).Resolve<MediaClip>();
    if(next.OriginalDuration.TotalSeconds<=0)throw new Exception("Unknown video duration.");
    HideFeedback();
+   bool first=clip==null;
+   await LeavePage();
    clip=next;
    cuts.Clear();
    SetQuality(0);
    SetRate(0,false);
-   Reveal(Find<StackPanel>("Editor"));
+   ShowEditor(first);
    Find<Viewbox>("EmptyState").Visibility=Visibility.Collapsed;
    path=file;
    left=position=0;
@@ -1315,6 +1406,7 @@ class RareCut {
    status.Text=Hint;
    Analyze(file,total);
   }catch(Exception e){
+   if(clip==null)ShowHome();
    status.Text="Could not open clip · "+e.Message;
   }finally{
    busy=false;
@@ -1569,7 +1661,7 @@ class RareCut {
   var bar=Find<ProgressBar>("Progress");
   var progressRow=Find<DockPanel>("ProgressRow");
   progressRow.Visibility=Visibility.Visible;
-  Find<Button>("CancelExport").Visibility=fps==0 ? Visibility.Collapsed : Visibility.Visible;
+  Find<Button>("CancelExport").Visibility=Visibility.Visible;
   bar.IsIndeterminate=true;
   bar.Value=0;
   status.Text=interpolate ? "Starting RIFE on this PC…" : "Preparing export…";
@@ -1596,7 +1688,7 @@ class RareCut {
      bar.Value=Math.Min(100,(100*(part-1)+p)/count);
      status.Text=(interpolate ? "Local AI · "+fps+" FPS · " : "Export · ")+part+" / "+count+"   ·   "+bar.Value.ToString("0")+" %";
     });
-    if(renderer==null)saved=await Export(clip,start,end,output,resolution,progress);
+    if(renderer==null)saved=await Export(clip,start,end,output,resolution,progress,cancellation.Token);
     else{
      status.Text=(interpolate ? "Local AI interpolation" : "Conversion")+" · "+fps+" FPS · "+part+" / "+count;
      saved=await Task.Run(()=>renderer.Render(path,output,start,end,fps,interpolate,source,width,height,progress));
@@ -1616,7 +1708,7 @@ class RareCut {
    Refresh();
   }
  }
- const string Layout=@"<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' Title='Rare Cut' Width='970' Height='720' MinWidth='760' MinHeight='500' Background='Black' Foreground='White' FontFamily='"+UiFont+@"' UseLayoutRounding='True' SnapsToDevicePixels='True' WindowStartupLocation='CenterScreen'>
+ const string Layout=@"<Window xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' Title='Rare Cutter' Width='970' Height='720' MinWidth='760' MinHeight='500' Background='Black' Foreground='White' FontFamily='"+UiFont+@"' UseLayoutRounding='True' SnapsToDevicePixels='True' WindowStartupLocation='CenterScreen'>
  <Window.Resources>
   <Style TargetType='Button'>
    <Setter Property='Cursor' Value='Hand'/>
@@ -1672,7 +1764,7 @@ class RareCut {
  <Grid Margin='21,0,21,19'><Grid.RowDefinitions><RowDefinition Height='71'/><RowDefinition Height='*'/><RowDefinition Height='Auto'/><RowDefinition Height='Auto'/></Grid.RowDefinitions>
  <DockPanel Margin='0,0,-21,0'>
   <StackPanel x:Name='WindowTools' DockPanel.Dock='Right' Orientation='Horizontal'>
-   <StackPanel Orientation='Horizontal' Margin='0,0,4,0' VerticalAlignment='Center'>
+   <StackPanel x:Name='Actions' Orientation='Horizontal' Margin='0,0,4,0' VerticalAlignment='Center'>
    <Button x:Name='Explorer'/>
    <Button x:Name='Replay' ToolTip='NVIDIA Replay · Settings → Video capture' Content='NVIDIA Replay'/>
    <Button x:Name='Open' Content='Open clip' Visibility='Collapsed'/>
@@ -1681,13 +1773,13 @@ class RareCut {
    <Button x:Name='Maximize' Style='{StaticResource CaptionButton}' Content='&#xE922;' ToolTip='Maximize' AutomationProperties.Name='Maximize or restore'/>
    <Button x:Name='CloseWindow' Style='{StaticResource CaptionButton}' Content='&#xE8BB;' ToolTip='Close' AutomationProperties.Name='Close' Tag='Close'/>
   </StackPanel>
-  <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
+  <StackPanel x:Name='Brand' Orientation='Horizontal' VerticalAlignment='Center'>
    <Ellipse Width='9' Height='9' Fill='White' Margin='0,0,9,0' VerticalAlignment='Center'>
     <Ellipse.Effect><DropShadowEffect Color='White' ShadowDepth='0' BlurRadius='12' Opacity='.65'/></Ellipse.Effect>
    </Ellipse>
-   <TextBlock Text='Rare Cut' VerticalAlignment='Center' FontWeight='Bold' FontSize='15'/>
+   <TextBlock Text='Rare Cutter' VerticalAlignment='Center' FontWeight='Bold' FontSize='15'/>
    <ToggleButton x:Name='Info' Width='22' Height='22' Margin='20,0,0,0' Cursor='Hand'
-                 ToolTip='About Rare Cut' AutomationProperties.Name='About Rare Cut'>
+                 ToolTip='About Rare Cutter' AutomationProperties.Name='About Rare Cutter'>
     <ToggleButton.Template>
      <ControlTemplate TargetType='ToggleButton'>
       <Border x:Name='Circle' Background='#1A1A1A' CornerRadius='11'>
@@ -1716,7 +1808,7 @@ class RareCut {
      <StackPanel>
       <DockPanel Margin='3,0,3,9'>
        <TextBlock x:Name='InfoVersion' DockPanel.Dock='Right' Foreground='#888' FontSize='12.5' VerticalAlignment='Center'/>
-       <TextBlock Text='Rare Cut' FontSize='14' FontWeight='Bold'/>
+       <TextBlock Text='Rare Cutter' FontSize='14' FontWeight='Bold'/>
       </DockPanel>
       <Border Background='#F4F4F4' CornerRadius='14' Height='39' Padding='11,0' Margin='0,0,0,10'>
        <DockPanel VerticalAlignment='Center'>
@@ -1772,8 +1864,8 @@ class RareCut {
    </Popup>
    <Viewbox x:Name='EmptyState' HorizontalAlignment='Center' VerticalAlignment='Center' Margin='24,0' StretchDirection='DownOnly'>
     <StackPanel>
-     <TextBlock FontSize='57' FontWeight='Bold' Text='Open a clip' TextAlignment='Center'/>
-     <TextBlock Foreground='#9A9A9A' FontSize='15' Margin='0,20,0,0' TextAlignment='Center'>Choose a video <Run Foreground='White' FontWeight='Bold'>or drop it here.</Run></TextBlock>
+     <TextBlock x:Name='HomeTitle' FontSize='57' FontWeight='Bold' Text='Open a clip' TextAlignment='Center'/>
+     <TextBlock x:Name='HomeHint' Foreground='#9A9A9A' FontSize='15' Margin='0,20,0,0' TextAlignment='Center'>Choose a video <Run Foreground='White' FontWeight='Bold'>or drop it here.</Run></TextBlock>
     </StackPanel>
    </Viewbox>
   </Grid>

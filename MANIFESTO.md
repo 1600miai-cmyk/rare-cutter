@@ -60,7 +60,7 @@ Respecter `SystemParameters.ClientAreaAnimation`. Si les animations sont désact
 - **Découpe** — La tête de lecture reste dans la sélection. L’aperçu suit la poignée déplacée. Tester les deux bords et la fin de lecture. **C** sépare, **Ctrl+Z** annule une coupe, **Espace** alterne lecture et pause.
 - **Export local** — Un fichier par segment dans `Vidéos\trimmed`, avec numérotation en cas de doublon. Le volume de préécoute ne modifie pas la piste exportée. Préserver la qualité et les FPS source, les modes personnalisés, RIFE, NVENC et l’annulation.
 - **Windows** — Libellé exact **Trim with Rare Cutter**. Préserver l’ouverture directe et l’enregistrement par utilisateur. Dans la fiche **I**, **Uninstall** retire l’intégration Explorateur. Windows gère la désinstallation complète.
-- **Mises à jour** — **Check for updates** consulte GitHub à la demande. **Update** est la seule confirmation. Prévenir avant ce clic que le redémarrage perd les modifications non exportées. Garder **Cancel** pendant le téléchargement. Vérifier taille et SHA-256 avant le lancement silencieux, puis rouvrir l’app. L’installateur lancé manuellement garde son assistant.
+- **Mises à jour** — **Check for updates** consulte GitHub à la demande. **Update** est la seule confirmation. Prévenir avant ce clic que le redémarrage perd les modifications non exportées. Garder **Cancel** pendant le téléchargement. Vérifier taille et SHA-256 avant le lancement silencieux, puis rouvrir l’app. L’installateur lancé manuellement montre la fenêtre commune aux apps Rare.
 - **Confidentialité** — Les clips restent locaux. **Active users · Soon** est un libellé en attente. Ne pas en déduire une collecte de données.
 
 ## 4. Où intervenir et comment vérifier
