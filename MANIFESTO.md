@@ -73,7 +73,7 @@ Respecter `SystemParameters.ClientAreaAnimation`. Si les animations sont désact
 | Menu Windows | [src/windows](src/windows), [build-menu.ps1](build-menu.ps1) et `ExplorerPackageVersion`. Synchroniser la version du manifeste et celle attendue par le code lors d’une évolution du MSIX |
 
 1. Vérifier la branche, le diff local et la version de l’assembly. Préserver les modifications en cours. Limiter le changement à la demande.
-2. Suivre [les instructions de compilation](README.md#compiler). Le ZIP du moteur et le MSIX sont des pièces jointes de release, absentes du code source Git. Les récupérer dans la version compatible.
+2. Suivre [les instructions de compilation](docs/DEVELOPMENT.md#compiler). Le ZIP du moteur et le MSIX sont des pièces jointes de release, absentes du code source Git. Les récupérer dans la version compatible.
 3. Depuis la racine, compiler puis tester. Le programme de test génère ses propres médias dans `work/`. Consulter `work/test-error.txt` en cas d’échec.
 
 ```powershell
