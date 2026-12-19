@@ -20,7 +20,7 @@ using Windows.Media.Transcoding;
 using System.Threading.Tasks;
 using System.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("21.19.0.0")]
+[assembly: System.Reflection.AssemblyVersion("21.20.0.0")]
 [assembly: System.Reflection.AssemblyTitle("Rare Cutter")]
 [assembly: System.Reflection.AssemblyProduct("Rare Cutter")]
 

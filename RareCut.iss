@@ -14,6 +14,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.17763
 WizardStyle=modern
 SetupIconFile=design\RareCutter.ico
+UninstallDisplayName=Rare Cutter
 UninstallDisplayIcon={app}\RareCut.exe
 OutputDir=bin
 OutputBaseFilename=RareCut-Setup-v{#Copy(AppVersion,1,Len(AppVersion)-4)}
