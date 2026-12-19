@@ -12,7 +12,7 @@ Si tu partages le projet dans une conversation, joins le dépôt complet ou donn
 
 Si la vérification des mises à jour échoue avec une erreur SSL/TLS en 21.11, installe manuellement la dernière version une fois pour rétablir la connexion à GitHub.
 
-- Télécharge le fichier **RareCut-Setup-v*.exe** dans [la dernière version publiée](https://github.com/1600miai-cmyk/rare-cutter/releases/latest) pour Windows 11 x64. Lance cet installateur puis ouvre **Rare Cutter** depuis le menu Démarrer et dépose un MP4 dans la fenêtre. Le moteur et le paquet du menu contextuel sont inclus.
+- Télécharge le fichier **RareCut-Setup-v*.exe** dans [la dernière version publiée](https://github.com/1600miai-cmyk/rare-cutter/releases/latest) pour Windows 10 (1809 ou plus récent) et Windows 11 x64. Lance cet installateur puis ouvre **Rare Cutter** depuis le menu Démarrer et dépose un MP4 dans la fenêtre. Le moteur et le paquet du menu contextuel sont inclus.
 - Pour retirer Rare Cutter, utilise **Paramètres → Applications → Applications installées → Rare Cutter**.
 - Dans la fiche **I**, **Check for updates** consulte GitHub à la demande. Exporte tes modifications avant de cliquer sur **Update**. Ce clic confirme le téléchargement, la vérification SHA-256, puis la mise à jour silencieuse et le redémarrage. **Cancel** reste disponible pendant le téléchargement. Un lancement manuel du fichier Setup montre la fenêtre commune aux apps Rare. **Uninstall** retire l’intégration Windows après confirmation. Les exécutables portables restent sur le disque.
 - Les sorties vont dans `Vidéos\trimmed` et les doublons sont numérotés.
@@ -21,9 +21,11 @@ Si la vérification des mises à jour échoue avec une erreur SSL/TLS en 21.11, 
 - Le contrôle de volume règle l’aperçu. L’export conserve sa propre piste audio.
 - L’interpolation RIFE à 60 ou 90 FPS est locale. Elle dépend d’un GPU Vulkan et du chemin d’encodage NVIDIA NVENC sur cette version. Le moteur est embarqué. Le bouton NVIDIA Replay dépend de la superposition NVIDIA App et de son raccourci Alt+Z.
 
-## Menu de l’Explorateur Windows 11
+## Menu de l’Explorateur Windows
 
 Dans Rare Cutter, clique sur **Install right-click** ou **Update right-click**. L’application inscrit **Rare Cutter** dans **Open with** pour les fichiers MP4, MKV, MOV et M4V. Si le paquet doit être installé ou mis à jour, Windows demande l’autorisation administrateur. Le paquet ajoute **Trim with Rare Cutter** au premier menu contextuel. Rare Cutter vérifie sa présence sur le compte Windows courant et conserve le détail d’un échec de déploiement dans `%LOCALAPPDATA%\Programs\RareCut`. La version installée utilise directement son exécutable pour le clic droit.
+
+Sous Windows 10, le même bouton crée une entrée classique du même nom dans le registre de l’utilisateur (`SystemFileAssociations\<extension>\shell\RareCut.Cutter`), sans paquet ni droits administrateur. La désinstallation la retire.
 
 Si l’Explorateur conserve l’ancien menu, fermer la session et la rouvrir force son rechargement.
 
@@ -33,7 +35,7 @@ Si l’Explorateur conserve l’ancien menu, fermer la session et la rouvrir for
 
 - Pour recompiler la version publiée, place les deux fichiers `engine.zip` et `CutterMenu.msix` de la même version dans `dependencies/`. Pour préparer tes propres dépendances, prépare `dependencies/engine.zip` avec `ffmpeg.exe`, `rife-ncnn-vulkan.exe`, `vcomp140.dll`, les licences et le dossier de modèle `rife-v4.6` à la racine. Construis ensuite le paquet Windows avec la commande ci-dessous.
 - Lance `build.ps1` dans PowerShell depuis le dossier du projet. Il produit `bin/RareCut.exe` en utilisant le compilateur .NET Framework et les métadonnées Windows.
-- La première compilation compresse le moteur avec tar.exe et XZ sous Windows 11. Le cache local dans `work/` est indexé par le SHA-256 du ZIP. Le rendu à fréquence personnalisée extrait le moteur dans un dossier temporaire avec tar.exe.
+- La première compilation compresse le moteur avec `tools/pack-engine.ps1` (LZMS, intégré à Windows). Le tar.exe de Windows 10 ne sait pas lire XZ. Le cache local dans `work/` est indexé par le SHA-256 du ZIP. Le rendu à fréquence personnalisée extrait le moteur dans un dossier temporaire avec tar.exe.
 - Pour générer un installateur, exécute `ISCC.exe RareCut.iss` avec Inno Setup 6.7.3 après compilation. Le fichier `RareCut-Setup-v*.exe` apparaît dans `bin/`.
 - Pour modifier l’extension native, utilise `build-menu.ps1 -Zig <chemin-vers-zig.exe> -MakeAppx <chemin-vers-makeappx.exe>` avec Zig 0.14.1 et MakeAppx du SDK Windows x64. Relance ensuite `build.ps1` pour intégrer le paquet.
 - Pour tester une compilation, crée un dossier `work` et lance `bin/RareCut.exe --test` depuis la racine. Un échec écrit `work/test-error.txt`. Les fichiers de test sont synthétiques.

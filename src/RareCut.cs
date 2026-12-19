@@ -20,7 +20,7 @@ using Windows.Media.Transcoding;
 using System.Threading.Tasks;
 using System.Threading;
 
-[assembly: System.Reflection.AssemblyVersion("21.18.0.0")]
+[assembly: System.Reflection.AssemblyVersion("21.19.0.0")]
 [assembly: System.Reflection.AssemblyTitle("Rare Cutter")]
 [assembly: System.Reflection.AssemblyProduct("Rare Cutter")]
 
@@ -39,7 +39,7 @@ class RareCut {
    try{
     string registered=Registry.GetValue(@"HKEY_CURRENT_USER\"+ExplorerSettings,"Executable",null) as string;
     if(args[0]=="--refresh-integration"){
-     if(registered!=null && HasExplorerPackage())InstallExplorerAction();
+     if(registered!=null && HasExplorerMenu())InstallExplorerAction();
     }else if(String.Equals(registered,AppPath,StringComparison.OrdinalIgnoreCase)){
      RemoveExplorerAction();
     }
@@ -174,7 +174,20 @@ class RareCut {
   var track=await BackgroundAudioTrack.CreateFromFileAsync(storage).Resolve<BackgroundAudioTrack>();
   media.BackgroundAudioTracks.Add(track);
  }
+ static void TestEngine(){
+  using(var renderer=new LocalRenderer(CancellationToken.None))renderer.CheckFiles();
+ }
+ static void TestClassicMenu(){
+  if(!UsesClassicMenu || HasClassicMenu())return;   // never touch a menu that is in use
+  try{
+   InstallClassicMenu(AppPath);
+   if(!HasClassicMenu())throw new Exception("The Windows 10 menu is missing.");
+  }finally{RemoveClassicMenu();}
+  if(HasClassicMenu())throw new Exception("The Windows 10 menu was not removed.");
+ }
  static async Task Test(){
+  TestEngine();
+  TestClassicMenu();
   var c=MediaClip.CreateFromColor(Windows.UI.Colors.Gray,TimeSpan.FromSeconds(3)); var path=Path.GetFullPath("work/test-export.mp4");
   var fixture=Path.GetFullPath("work/test-source.mp4"); using(File.Create(fixture)){} var media=new MediaComposition(); media.Clips.Add(c);
   await AddTestAudio(media);
@@ -983,6 +996,16 @@ class RareCut {
  }
 
  const string LegacyVerb=@"Software\Classes\SystemFileAssociations\video\shell\RareCut.Cutter";
+ // Windows 10 has no package menu: the same entry is a plain registry verb, one per video type.
+ const int FirstWindows11Build=22000;
+ static string ClassicVerb(string extension){return @"Software\Classes\SystemFileAssociations\"+extension+@"\shell\RareCut.Cutter";}
+ static bool UsesClassicMenu {
+  get {
+   int build;
+   string current=Registry.GetValue(@"HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows NT\CurrentVersion","CurrentBuildNumber",null) as string;
+   return Int32.TryParse(current,out build) && build<FirstWindows11Build;
+  }
+ }
  const string ExplorerSettings=@"Software\RareCut\Explorer";
  const string ExplorerPackageFamily="RareCut.CutterExplorer_yd74j38arpjq0";
  const string ExplorerCommandTitle="Trim with Rare Cutter";
@@ -995,8 +1018,31 @@ class RareCut {
  static bool HasExplorerAction(){
   using(var key=Registry.CurrentUser.OpenSubKey(ExplorerSettings)){
    var exe=key==null ? null : key.GetValue("Executable") as string;
-   return File.Exists(exe) && HasExplorerPackage();
+   return File.Exists(exe) && HasExplorerMenu();
   }
+ }
+
+ static bool HasExplorerMenu(){return UsesClassicMenu ? HasClassicMenu() : HasExplorerPackage();}
+
+ static bool HasClassicMenu(){
+  foreach(var extension in VideoExtensions)
+   using(var key=Registry.CurrentUser.OpenSubKey(ClassicVerb(extension)+@"\command"))if(key==null)return false;
+  return true;
+ }
+
+ static void InstallClassicMenu(string exe){
+  foreach(var extension in VideoExtensions){
+   using(var verb=Registry.CurrentUser.CreateSubKey(ClassicVerb(extension))){
+    verb.SetValue("MUIVerb",ExplorerCommandTitle);
+    verb.SetValue("Icon","\""+exe+"\",0");
+    verb.SetValue("MultiSelectModel","Single");
+    using(var command=verb.CreateSubKey("command"))command.SetValue("","\""+exe+"\" \"%1\"");
+   }
+  }
+ }
+
+ static void RemoveClassicMenu(){
+  foreach(var extension in VideoExtensions)Registry.CurrentUser.DeleteSubKeyTree(ClassicVerb(extension),false);
  }
 
  static bool HasExplorerPackage(){
@@ -1067,7 +1113,11 @@ class RareCut {
   RegisterOpenWith(exe);
   using(var key=Registry.CurrentUser.CreateSubKey(ExplorerSettings))key.SetValue("Executable",exe);
   try{
-   if(!HasExplorerPackage())InstallExplorerPackage(folder);
+   if(UsesClassicMenu)InstallClassicMenu(exe);
+   else{
+    if(!HasExplorerPackage())InstallExplorerPackage(folder);
+    RemoveClassicMenu();   // left by a Windows 10 that became Windows 11
+   }
    Registry.CurrentUser.DeleteSubKeyTree(LegacyVerb,false);
   }finally{
    SHChangeNotify(0x08000000,0,IntPtr.Zero,IntPtr.Zero);
@@ -1304,7 +1354,7 @@ class RareCut {
   };
  }
 
- static void RemoveExplorerAction(){
+ static void RemoveExplorerPackage(){
   string script="$ErrorActionPreference='Stop'; Get-AppxPackage -Name 'RareCut.CutterExplorer' | "+
    "Where-Object { $_.PackageFamilyName -eq "+Literal(ExplorerPackageFamily)+" } | Remove-AppxPackage";
   var command=new System.Diagnostics.ProcessStartInfo(PowerShellPath,PSArguments(script)){
@@ -1314,6 +1364,11 @@ class RareCut {
    process.WaitForExit();
    if(process.ExitCode!=0 || HasExplorerPackage())throw new IOException("Windows could not remove the Explorer package.");
   }
+ }
+
+ static void RemoveExplorerAction(){
+  if(!UsesClassicMenu)RemoveExplorerPackage();
+  RemoveClassicMenu();
   var user=Registry.CurrentUser;
   foreach(var extension in VideoExtensions){
    using(var key=user.OpenSubKey(@"Software\Classes\"+extension+@"\OpenWithProgids",true))
@@ -1341,7 +1396,7 @@ class RareCut {
   var button=Find<Button>("Explorer");
   button.Content="Install right-click";
   RefreshExplorerButton(button);
-  button.ToolTip="Install or update “"+ExplorerCommandTitle+"” in the main Windows 11 menu.";
+  button.ToolTip="Install or update “"+ExplorerCommandTitle+"” in the Windows right-click menu.";
   button.Click+=async delegate{
    if(installing || busy)return;
    installing=true;
@@ -1519,6 +1574,37 @@ class RareCut {
   menu.IsOpen=true;
  }
 
+ // Reads what tools/pack-engine.ps1 writes: [packed size][original size][data], compressed by Windows itself.
+ sealed class Unpacker : IDisposable {
+  const int Lzms=5,LargestBlock=64*1024*1024;
+  [DllImport("cabinet.dll",SetLastError=true)]
+  static extern bool CreateDecompressor(int algorithm,IntPtr allocation,out IntPtr handle);
+  [DllImport("cabinet.dll",SetLastError=true)]
+  static extern bool Decompress(IntPtr handle,byte[] packed,UIntPtr packedSize,byte[] data,UIntPtr size,IntPtr written);
+  [DllImport("cabinet.dll")]
+  static extern bool CloseDecompressor(IntPtr handle);
+  readonly BinaryReader reader;
+  IntPtr handle;
+  public Unpacker(Stream source){
+   reader=new BinaryReader(source);
+   if(!CreateDecompressor(Lzms,IntPtr.Zero,out handle))throw new System.ComponentModel.Win32Exception();
+  }
+  public byte[] Next(){
+   if(reader.BaseStream.Position==reader.BaseStream.Length)return null;
+   int packedSize=reader.ReadInt32(),size=reader.ReadInt32();
+   if(size<=0 || size>LargestBlock || packedSize<=0 || packedSize>reader.BaseStream.Length)throw new InvalidDataException("The video engine is damaged.");
+   var packed=reader.ReadBytes(packedSize);
+   var data=new byte[size];
+   if(!Decompress(handle,packed,(UIntPtr)packed.Length,data,(UIntPtr)size,IntPtr.Zero))throw new System.ComponentModel.Win32Exception();
+   return data;
+  }
+  public void Dispose(){
+   if(handle!=IntPtr.Zero)CloseDecompressor(handle);
+   handle=IntPtr.Zero;
+   reader.Dispose();
+  }
+ }
+
  sealed class LocalRenderer : IDisposable {
   readonly string folder;
   readonly CancellationToken token;
@@ -1532,22 +1618,22 @@ class RareCut {
   }
 
   void ExtractEngine(){
-   // Stream directly from the assembly to the Windows archive reader.
+   // Unpack block by block from the assembly into the Windows archive reader. Windows 10's tar.exe cannot read .xz.
    token.ThrowIfCancellationRequested();
    var info=new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"tar.exe"),"-xf -"){
     UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=folder,
     RedirectStandardInput=true,RedirectStandardError=true
    };
-   using(var resource=typeof(RareCut).Assembly.GetManifestResourceStream("engine.tar.xz"))
+   using(var resource=typeof(RareCut).Assembly.GetManifestResourceStream("engine.tar.lzms"))
+   using(var unpacker=new Unpacker(resource))
    using(var extractor=System.Diagnostics.Process.Start(info)){
     var errors=extractor.StandardError.ReadToEndAsync();
     try{
      using(var input=extractor.StandardInput.BaseStream){
-      var buffer=new byte[81920];
-      int count;
-      while((count=resource.Read(buffer,0,buffer.Length))>0){
+      byte[] block;
+      while((block=unpacker.Next())!=null){
        token.ThrowIfCancellationRequested();
-       input.Write(buffer,0,count);
+       input.Write(block,0,block.Length);
       }
      }
     }finally{
@@ -1590,6 +1676,11 @@ class RareCut {
    }
   }
 
+  public void CheckFiles(){
+   foreach(string file in new[]{"ffmpeg.exe","rife-ncnn-vulkan.exe","vcomp140.dll",@"rife-v4.6\flownet.bin"})
+    if(!File.Exists(Path.Combine(folder,file)))throw new IOException("Missing from the video engine: "+file);
+   FF("-f lavfi -i testsrc=duration=0.2 -f null -");
+  }
   void FF(string args){
    Run("ffmpeg.exe","-nostdin -hide_banner -loglevel error -y "+args,null);
   }

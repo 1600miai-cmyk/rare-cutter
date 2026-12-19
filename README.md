@@ -2,7 +2,7 @@
 
 # Rare Cutter
 
-Trim a clip and export it. Windows 11.
+Trim a clip and export it. Windows 10 and 11.
 
 <a href="https://github.com/1600miai-cmyk/rare-launcher/releases/latest/download/RareLauncher-Setup.exe"><img src="docs/download.svg" width="420" alt="Download for Windows"></a>
 
