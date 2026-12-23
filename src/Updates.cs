@@ -51,23 +51,25 @@ partial class RareCut {
   request.Accept="application/vnd.github+json";
   request.AllowAutoRedirect=false;
   using(var response=request.GetResponse())
-  using(var reader=new StreamReader(response.GetResponseStream())){
-   var parser=new System.Web.Script.Serialization.JavaScriptSerializer();
-   var release=parser.Deserialize<Release>(reader.ReadToEnd());
-   Version version;
-   if(release==null || String.IsNullOrEmpty(release.tag_name) ||
-      !Version.TryParse(release.tag_name.TrimStart('v'),out version) || release.tag_name!="v"+version)
-    throw new InvalidDataException("Unknown release version.");
-   release.Version=version;
-   if(version<=AppVersion)return null;
-   string name="RareCut-Setup-v"+version+".exe";
-   var asset=Array.Find(release.assets ?? new ReleaseAsset[0],a=>a.name==name);
-   if(asset==null || asset.size<=0 || asset.size>512L*1024*1024 || asset.digest==null ||
-      !System.Text.RegularExpressions.Regex.IsMatch(asset.digest,@"\Asha256:[0-9a-f]{64}\z"))
-    throw new InvalidDataException("No verifiable installer for this release.");
-   release.Installer=asset;
-   return release;
-  }
+  using(var reader=new StreamReader(response.GetResponseStream()))return NewerRelease(reader.ReadToEnd(),AppVersion);
+ }
+
+ // Null when this release is not newer than the current version.
+ static Release NewerRelease(string json,Version current){
+  var release=new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Release>(json);
+  Version version;
+  if(release==null || String.IsNullOrEmpty(release.tag_name) ||
+     !Version.TryParse(release.tag_name.TrimStart('v'),out version) || release.tag_name!="v"+version)
+   throw new InvalidDataException("Unknown release version.");
+  release.Version=version;
+  if(version<=current)return null;
+  string name="RareCut-Setup-v"+version+".exe";
+  var asset=Array.Find(release.assets ?? new ReleaseAsset[0],a=>a.name==name);
+  if(asset==null || asset.size<=0 || asset.size>512L*1024*1024 || asset.digest==null ||
+     !System.Text.RegularExpressions.Regex.IsMatch(asset.digest,@"\Asha256:[0-9a-f]{64}\z"))
+   throw new InvalidDataException("No verifiable installer for this release.");
+  release.Installer=asset;
+  return release;
  }
 
  sealed class UpdateFile : IDisposable {

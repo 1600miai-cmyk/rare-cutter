@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shell;
@@ -18,11 +19,39 @@ partial class RareCut {
    var ui=new RareCut();
    ui.Init();
    ui.TestTimeline();
+   ui.TestKeys();
+   TestUpdates();
    SynchronizationContext.SetSynchronizationContext(null);
    Test().GetAwaiter().GetResult();
   }catch(Exception e){
    File.WriteAllText("work/test-error.txt",e.ToString());
    Environment.ExitCode=1;
+  }
+ }
+ void TestKeys(){
+  left=0;right=60;
+  var source=System.Windows.Interop.HwndSource.FromHwnd(new System.Windows.Interop.WindowInteropHelper(w).Handle);
+  Func<Key,double,bool> press=(key,at)=>{
+   position=at;
+   var e=new KeyEventArgs(Keyboard.PrimaryDevice,source,Environment.TickCount,key){RoutedEvent=Keyboard.PreviewKeyDownEvent};
+   w.RaiseEvent(e);
+   return e.Handled;
+  };
+  if(!press(Key.I,20) || !press(Key.O,40) || left!=20 || right!=40)throw new Exception("I and O keys");
+  if(press(Key.A,30) || left!=20 || right!=40)throw new Exception("Unused key");
+ }
+ static void TestUpdates(){
+  var current=new Version(1,0,0,0);
+  Func<string,string,string,Release> read=(tag,file,digest)=>NewerRelease(
+   "{\"tag_name\":\""+tag+"\",\"assets\":[{\"name\":\""+file+"\",\"size\":5,\"digest\":\""+digest+"\"}]}",current);
+  string sha="sha256:"+new string('a',64);
+  if(read("v1.0","RareCut-Setup-v1.0.exe",sha)!=null)throw new Exception("1.0 offered to 1.0");
+  foreach(string version in new[]{"1.1","1.10","2.0"})
+   if(read("v"+version,"RareCut-Setup-v"+version+".exe",sha).Installer.name!="RareCut-Setup-v"+version+".exe")throw new Exception("Update to "+version);
+  foreach(var bad in new[]{new[]{"v1.1","Other.exe",sha},new[]{"v1.1","RareCut-Setup-v1.1.exe","sha256:short"},new[]{"1.1","RareCut-Setup-v1.1.exe",sha}}){
+   bool refused=false;
+   try{read(bad[0],bad[1],bad[2]);}catch(InvalidDataException){refused=true;}
+   if(!refused)throw new Exception("Accepted "+String.Join(" ",bad));
   }
  }
  static async Task AddTestAudio(MediaComposition media){
