@@ -45,7 +45,14 @@ Si l’Explorateur conserve l’ancien menu, fermer la session et la rouvrir for
 
 | Emplacement | Contenu |
 |---|---|
-| `src/RareCut.cs` | Application complète, XAML embarqué, timeline, Media Foundation, animation, rendu et installation Windows |
+| `src/RareCut.cs` | Point d’entrée, version, fenêtre et ouverture d’un clip |
+| `src/Layout.cs` | XAML de la fenêtre et des menus |
+| `src/Motion.cs` | Animations |
+| `src/Playback.cs`, `src/Timeline.cs`, `src/Waveform.cs` | Lecture et volume, timeline et coupes, forme d’onde |
+| `src/Export.cs`, `src/Engine.cs` | Qualité, FPS et export, moteur FFmpeg et RIFE |
+| `src/Explorer.cs`, `src/Updates.cs` | Intégration Windows, fiche **I** et mises à jour |
+| `src/NvidiaReplay.cs` | Bouton NVIDIA Replay |
+| `src/Tests.cs` | Tests lancés par `--test` |
 | `src/windows/` | Source C++, manifeste MSIX et icônes de l’extension Explorateur |
 | `dependencies/engine.zip` | FFmpeg, RIFE NCNN Vulkan, modèle RIFE v4.6 et runtime associé |
 | `dependencies/CutterMenu.msix` | Paquet local de l’extension Windows 11 |
