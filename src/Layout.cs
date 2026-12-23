@@ -1,7 +1,7 @@
 
 partial class RareCut {
  const string UiFont="Helvetica Neue, Helvetica, Arial";
- const string QualityLayout=@"<ContextMenu xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
+ const string OptionsLayout=@"<ContextMenu xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
  xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' FontFamily='"+UiFont+@"' FontSize='13'
  Placement='Top' VerticalOffset='-6' HasDropShadow='False'>
   <ContextMenu.Template>
@@ -9,7 +9,7 @@ partial class RareCut {
     <Border Background='White' CornerRadius='16' Padding='10,10,10,12' Width='246' Margin='8,8,8,12'>
      <Border.Effect><DropShadowEffect BlurRadius='14' ShadowDepth='4' Opacity='.42'/></Border.Effect>
      <StackPanel>
-      <TextBlock Foreground='Black' FontSize='14' FontWeight='Bold' Margin='5,2,0,8'>Export quality</TextBlock>
+      <TextBlock Foreground='Black' FontSize='14' FontWeight='Bold' Margin='5,2,0,8'>{title}</TextBlock>
       <ItemsPresenter/>
      </StackPanel>
     </Border>

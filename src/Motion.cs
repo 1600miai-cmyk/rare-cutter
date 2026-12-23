@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -8,7 +9,6 @@ using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
 partial class RareCut {
- // Native WPF adaptation of d3motion-core.js. Sample the spring at 120 Hz.
  class SoftCurve : EasingFunctionBase {
   readonly KeySpline spline=new KeySpline(.22,1,.36,1);
   protected override Freezable CreateInstanceCore(){return new SoftCurve();}
@@ -25,6 +25,7 @@ partial class RareCut {
   curve.Freeze();
   return curve;
  }
+ // Native WPF adaptation of d3motion-core.js. Sample the spring at 120 Hz.
  static DoubleAnimationUsingKeyFrames Spring(double value,double target,int stiffness,int damping){
   var motion=new DoubleAnimationUsingKeyFrames();
   double velocity=0;
@@ -136,9 +137,9 @@ partial class RareCut {
   if(info)offset.BeginAnimation(TranslateTransform.YProperty,Ease(-6,0,220));
   element.BeginAnimation(UIElement.OpacityProperty,Ease(0,1,220));
  }
- [System.Runtime.InteropServices.DllImport("user32.dll")]
+ [DllImport("user32.dll")]
  static extern int GetWindowLong(IntPtr window,int index);
- [System.Runtime.InteropServices.DllImport("user32.dll")]
+ [DllImport("user32.dll")]
  static extern int SetWindowLong(IntPtr window,int index,int value);
 
  void MakeFeedbackClickThrough(object sender,EventArgs args){

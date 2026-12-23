@@ -1,5 +1,8 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Runtime.InteropServices;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -7,7 +10,7 @@ using Windows.Foundation;
 using Windows.Media.Ocr;
 
 partial class RareCut {
- [System.Runtime.InteropServices.DllImport("user32.dll")]
+ [DllImport("user32.dll")]
  static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
 
  // The NVIDIA overlay can be rendered without a Windows accessibility tree.
@@ -46,9 +49,9 @@ partial class RareCut {
   return null;
  }
 
- [System.Runtime.InteropServices.DllImport("user32.dll")]
+ [DllImport("user32.dll")]
  static extern IntPtr WindowFromPoint(System.Drawing.Point point);
- [System.Runtime.InteropServices.DllImport("user32.dll")]
+ [DllImport("user32.dll")]
  static extern uint GetWindowThreadProcessId(IntPtr window,out int pid);
  static bool IsOverlay(System.Drawing.Point point,int[] processes){
   int pid;
@@ -60,7 +63,7 @@ partial class RareCut {
   var point=new System.Drawing.Point(screen.Left+(int)(rect.X+rect.Width/2),screen.Top+(int)(rect.Y+rect.Height/2));
   if(!IsOverlay(point,processes))throw new InvalidOperationException();
   System.Windows.Forms.Cursor.Position=point;
-  System.Threading.Thread.Sleep(55);
+  Thread.Sleep(55);
   if(System.Windows.Forms.Cursor.Position!=point || !IsOverlay(point,processes))throw new InvalidOperationException();
   mouse_event(2,0,0,0,UIntPtr.Zero);
   mouse_event(4,0,0,0,UIntPtr.Zero);
@@ -93,7 +96,6 @@ partial class RareCut {
      continue;
     }
    }
-
   }
   if(selected)return "Video capture selected. Check the NVIDIA overlay.";
   if(entered)return "NVIDIA overlay open · Select Video capture.";
@@ -104,7 +106,7 @@ partial class RareCut {
   button.IsEnabled=false;
   if(playing)Pause();
   try{
-   var ids=new System.Collections.Generic.List<int>();
+   var ids=new List<int>();
    foreach(var process in System.Diagnostics.Process.GetProcessesByName("NVIDIA Overlay")){
     using(process)ids.Add(process.Id);
    }

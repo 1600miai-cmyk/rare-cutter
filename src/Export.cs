@@ -15,6 +15,12 @@ partial class RareCut {
  Button quality;
  int resolution;
 
+ static VideoEncodingProperties VideoSettings(MediaClip clip,int target){
+  var settings=MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD1080p).Video;
+  ConfigureVideo(clip.GetVideoEncodingProperties(),settings,target);
+  return settings;
+ }
+
  static void ConfigureVideo(VideoEncodingProperties input, VideoEncodingProperties output, int target){
   double scale=target==0 ? 1 : Math.Min(1.0,(double)target/Math.Min(input.Width,input.Height));
   output.Width=(uint)Math.Max(2,2*Math.Round(input.Width*scale/2));
@@ -39,12 +45,10 @@ partial class RareCut {
 
  void ShowQualityMenu(){
   var input=clip.GetVideoEncodingProperties();
-  var menu=(ContextMenu)XamlReader.Parse(QualityLayout);
-  menu.PlacementTarget=quality;
+  var menu=OptionsMenu(quality,"Export quality");
   foreach(int target in new int[]{0,2160,1440,1080,720,480}){
    if(target>Math.Min(input.Width,input.Height))continue;
-   var videoSettings=MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD1080p).Video;
-   ConfigureVideo(input,videoSettings,target);
+   var videoSettings=VideoSettings(clip,target);
    string label=target==0 ? "Source" : target+"p";
    var item=new MenuItem {
     Header=label, Tag=videoSettings.Width+" × "+videoSettings.Height,
@@ -54,8 +58,14 @@ partial class RareCut {
    item.Click+=delegate{SetQuality(choice);};
    menu.Items.Add(item);
   }
-  menu.Opened+=delegate{Reveal((FrameworkElement)VisualTreeHelper.GetChild(menu,0));};
   menu.IsOpen=true;
+ }
+
+ static ContextMenu OptionsMenu(Button target,string title){
+  var menu=(ContextMenu)XamlReader.Parse(OptionsLayout.Replace("{title}",title));
+  menu.PlacementTarget=target;
+  menu.Opened+=delegate{Reveal((FrameworkElement)VisualTreeHelper.GetChild(menu,0));};
+  return menu;
  }
 
  static async Task<string> Export(MediaClip clip,double start,double end,string output,int target,IProgress<double> progress,CancellationToken token) {
@@ -123,8 +133,7 @@ partial class RareCut {
  }
 
  void ShowRates(){
-  var menu=(ContextMenu)XamlReader.Parse(QualityLayout.Replace("Export quality","Frames per second"));
-  menu.PlacementTarget=fpsButton;
+  var menu=OptionsMenu(fpsButton,"Frames per second");
   double source=SourceRate();
   foreach(int option in new[]{0,24,30,60,90,120,-60,-90}){
    int rate=Math.Abs(option);
@@ -139,7 +148,6 @@ partial class RareCut {
    item.Click+=delegate{SetRate(rate,ai);};
    menu.Items.Add(item);
   }
-  menu.Opened+=delegate{Reveal((FrameworkElement)VisualTreeHelper.GetChild(menu,0));};
   menu.IsOpen=true;
  }
 
@@ -165,9 +173,7 @@ partial class RareCut {
    var points=Boundaries();
    int count=points.Count-1;
    string saved=null;
-   var settings=MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD1080p).Video;
-   ConfigureVideo(clip.GetVideoEncodingProperties(),settings,resolution);
-   uint width=settings.Width,height=settings.Height;
+   var settings=VideoSettings(clip,resolution);
    double source=SourceRate();
    if(fps!=0)renderer=await Task.Run(()=>new LocalRenderer(cancellation.Token));
    for(int i=0;i<count;i++){
@@ -182,7 +188,7 @@ partial class RareCut {
     if(renderer==null)saved=await Export(clip,start,end,output,resolution,progress,cancellation.Token);
     else{
      status.Text=(interpolate ? "Local AI interpolation" : "Conversion")+" · "+fps+" FPS · "+part+" / "+count;
-     saved=await Task.Run(()=>renderer.Render(path,output,start,end,fps,interpolate,source,width,height,progress));
+     saved=await Task.Run(()=>renderer.Render(path,output,start,end,fps,interpolate,source,settings.Width,settings.Height,progress));
     }
     completed++;
    }

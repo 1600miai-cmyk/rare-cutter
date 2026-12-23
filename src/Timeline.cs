@@ -108,9 +108,7 @@ partial class RareCut {
    if(current.IsCancellationRequested)return;
    peaks=values;
    DrawWaveform();
-  }catch(OperationCanceledException){
-  }catch(Exception){
-   if(!current.IsCancellationRequested)waveform.ToolTip="Waveform unavailable";
+  }catch(Exception){   // cancelled, or no readable audio: the timeline stays plain
   }finally{
    if(analysis==current)analysis=null;
    current.Dispose();

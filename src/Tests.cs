@@ -4,8 +4,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Markup;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Shell;
 using Windows.Media.Editing;
 using Windows.Media.MediaProperties;
@@ -13,6 +13,18 @@ using Windows.Media.Transcoding;
 using Windows.Storage;
 
 partial class RareCut {
+ static void RunTests(){
+  try{
+   var ui=new RareCut();
+   ui.Init();
+   ui.TestTimeline();
+   SynchronizationContext.SetSynchronizationContext(null);
+   Test().GetAwaiter().GetResult();
+  }catch(Exception e){
+   File.WriteAllText("work/test-error.txt",e.ToString());
+   Environment.ExitCode=1;
+  }
+ }
  static async Task AddTestAudio(MediaComposition media){
   var wav=Path.GetFullPath("work/levels.wav");
   const int rate=44100;
@@ -46,8 +58,10 @@ partial class RareCut {
  static async Task Test(){
   TestEngine();
   TestClassicMenu();
-  var c=MediaClip.CreateFromColor(Windows.UI.Colors.Gray,TimeSpan.FromSeconds(3)); var path=Path.GetFullPath("work/test-export.mp4");
-  var fixture=Path.GetFullPath("work/test-source.mp4"); using(File.Create(fixture)){} var media=new MediaComposition(); media.Clips.Add(c);
+  var fixture=Path.GetFullPath("work/test-source.mp4");
+  using(File.Create(fixture)){}
+  var media=new MediaComposition();
+  media.Clips.Add(MediaClip.CreateFromColor(Windows.UI.Colors.Gray,TimeSpan.FromSeconds(3)));
   await AddTestAudio(media);
   var result=await media.RenderToFileAsync(await StorageFile.GetFileFromPathAsync(fixture).Resolve<StorageFile>(),MediaTrimmingPreference.Precise,MediaEncodingProfile.CreateMp4(VideoEncodingQuality.HD720p)).Resolve(null);
   if(result!=TranscodeFailureReason.None)throw new Exception(result.ToString());
@@ -57,38 +71,36 @@ partial class RareCut {
   var videos=Path.GetFullPath("work/Videos-"+Guid.NewGuid());
   var destination=ExportDestination(videos,fixture);
   foreach(int target in new int[]{0,720,480}){
-
-  path=await Export(loaded,0.5,2,destination,target,null,CancellationToken.None);
-  if(target==480 && !path.EndsWith(" (3).mp4"))throw new Exception(path);
-  var read=await MediaClip.CreateFromFileAsync(await StorageFile.GetFileFromPathAsync(path).Resolve<StorageFile>()).Resolve<MediaClip>();
-  var actual=read.GetVideoEncodingProperties();
-  if(actual.Height!=(target==480 ? 480 : 720) || actual.Width!=(target==480 ? 854 : 1280))throw new Exception(actual.Width+"x"+actual.Height);
-  if(Math.Abs(read.OriginalDuration.TotalSeconds-1.5)>.11) throw new Exception("Exported duration "+read.OriginalDuration);
+   var path=await Export(loaded,0.5,2,destination,target,null,CancellationToken.None);
+   if(target==480 && !path.EndsWith(" (3).mp4"))throw new Exception(path);
+   var read=await MediaClip.CreateFromFileAsync(await StorageFile.GetFileFromPathAsync(path).Resolve<StorageFile>()).Resolve<MediaClip>();
+   var actual=read.GetVideoEncodingProperties();
+   if(actual.Height!=(target==480 ? 480 : 720) || actual.Width!=(target==480 ? 854 : 1280))throw new Exception(actual.Width+"x"+actual.Height);
+   if(Math.Abs(read.OriginalDuration.TotalSeconds-1.5)>.11) throw new Exception("Exported duration "+read.OriginalDuration);
   }
  }
 
+ static void Screenshot(Visual element,int width,int height,string file){
+  var image=new RenderTargetBitmap(width,height,96,96,PixelFormats.Pbgra32);
+  image.Render(element);
+  var png=new PngBitmapEncoder();
+  png.Frames.Add(BitmapFrame.Create(image));
+  using(var stream=File.Create(file))png.Save(stream);
+ }
  void TestTimeline(){
   new System.Windows.Interop.WindowInteropHelper(w).EnsureHandle();
-  var menu=(ContextMenu)XamlReader.Parse(QualityLayout);
+  var menu=OptionsMenu(quality,"Export quality");
   menu.Items.Add(new MenuItem{Header="Source",Tag="1920 × 1080",IsChecked=true});
   menu.Items.Add(new MenuItem{Header="720p",Tag="1280 × 720"});
   menu.Measure(new System.Windows.Size(300,300));
   menu.Arrange(new System.Windows.Rect(0,0,menu.DesiredSize.Width,menu.DesiredSize.Height));
   menu.UpdateLayout();
-  var previewImage=new System.Windows.Media.Imaging.RenderTargetBitmap(270,150,96,96,PixelFormats.Pbgra32);
-  previewImage.Render(menu);
-  var previewPng=new System.Windows.Media.Imaging.PngBitmapEncoder();
-  previewPng.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(previewImage));
-  using(var stream=File.Create("work/quality.png"))previewPng.Save(stream);
+  Screenshot(menu,270,150,"work/quality.png");
   var root=(FrameworkElement)w.Content;
   root.Measure(new System.Windows.Size(970,720));
   root.Arrange(new System.Windows.Rect(0,0,970,720));
   root.UpdateLayout();
-  var bitmap=new System.Windows.Media.Imaging.RenderTargetBitmap(970,720,96,96,PixelFormats.Pbgra32);
-  bitmap.Render(root);
-  var png=new System.Windows.Media.Imaging.PngBitmapEncoder();
-  png.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
-  using(var stream=File.Create("work/home.png"))png.Save(stream);
+  Screenshot(root,970,720,"work/home.png");
   if(WindowChrome.GetWindowChrome(w).UseAeroCaptionButtons ||
      WindowChrome.GetWindowChrome(w).CornerRadius.TopLeft!=8 ||
      Find<Border>("WindowFrame").BorderThickness.Left!=1 ||
@@ -107,11 +119,7 @@ partial class RareCut {
   root.Measure(new System.Windows.Size(760,500));
   root.Arrange(new System.Windows.Rect(0,0,760,500));
   root.UpdateLayout();
-  var controls=new System.Windows.Media.Imaging.RenderTargetBitmap(760,500,96,96,PixelFormats.Pbgra32);
-  controls.Render(root);
-  var image=new System.Windows.Media.Imaging.PngBitmapEncoder();
-  image.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(controls));
-  using(var stream=File.Create("work/controls16.png"))image.Save(stream);
+  Screenshot(root,760,500,"work/editor.png");
   rail.Arrange(new System.Windows.Rect(0,0,640,48));
   total=right=60;
   position=40;Cut(false);

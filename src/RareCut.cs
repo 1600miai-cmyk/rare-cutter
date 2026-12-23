@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Markup;
 using System.Windows.Shell;
 using Microsoft.Win32;
@@ -38,7 +39,10 @@ partial class RareCut {
    }catch(Exception e){Console.Error.WriteLine(e.Message);Environment.ExitCode=1;}
    return;
   }
-  if(args.Length==1 && args[0]=="--test") { try { var testUi=new RareCut(); testUi.Init(); testUi.TestTimeline(); SynchronizationContext.SetSynchronizationContext(null); Test().GetAwaiter().GetResult(); } catch(Exception e){File.WriteAllText("work/test-error.txt",e.ToString()); Environment.ExitCode=1;} return; }
+  if(args.Length==1 && args[0]=="--test"){
+   RunTests();
+   return;
+  }
   var app=new Application();
   var ui=new RareCut();
   ui.Init();
@@ -124,50 +128,65 @@ partial class RareCut {
  }
 
  void Init(){
- w=(Window)XamlReader.Parse(Layout); video=Find<MediaElement>("Video");  open=Find<Button>("Open"); play=Find<Button>("Play"); save=Find<Button>("Save");  name=Find<TextBlock>("NameLabel"); status=Find<TextBlock>("Status"); time=Find<TextBlock>("Time"); marks=Find<TextBlock>("Marks");
- SetupTitleBar();
- SetupInfo();
- SetupExplorer();
- fpsButton=Find<Button>("Fps");
- SetRate(0,false);
- fpsButton.Click+=delegate{ShowRates();};
- Find<Button>("CancelExport").Click+=delegate{if(cancelExport!=null)cancelExport.Cancel();};
- SetupPreviewVolume();
- SetupMotion();
- quality=Find<Button>("Quality");
- SetQuality(0);
- quality.Click+=delegate{ShowQualityMenu();};
- open.Click+=delegate{ChooseClip();};
- Find<Border>("PreviewArea").MouseLeftButtonUp+=(sender,e)=>{
-  e.Handled=true;
-  if(busy || drag!=Drag.None)return;
-  if(clip==null)ChooseClip();
-  else Toggle();
- };
- w.AllowDrop=true; w.Drop+=(s,e)=>{if(!busy && e.Data.GetDataPresent(DataFormats.FileDrop)){var files=(string[])e.Data.GetData(DataFormats.FileDrop);if(files.Length==1)Load(files[0]);}};
- play.Click+=delegate{Toggle();}; SetupTimeline(); save.Click+=delegate{Save();};
-
- w.Closed+=delegate{playbackTimer.Stop();if(analysis!=null)analysis.Cancel();};
- playbackTimer.Tick+=delegate{
-  position=ClampToSelection(video.Position.TotalSeconds);
-  if(position>=right){Pause();position=right;ShowFrame();}
-  Draw();
- };
- w.PreviewKeyDown+=(s,e)=>{if(clip==null||busy)return;
-  if(e.Key==System.Windows.Input.Key.C && System.Windows.Input.Keyboard.Modifiers==System.Windows.Input.ModifierKeys.None){
-   if(!e.IsRepeat)Cut(false);
+  w=(Window)XamlReader.Parse(Layout);
+  video=Find<MediaElement>("Video");
+  open=Find<Button>("Open");
+  play=Find<Button>("Play");
+  save=Find<Button>("Save");
+  name=Find<TextBlock>("NameLabel");
+  status=Find<TextBlock>("Status");
+  time=Find<TextBlock>("Time");
+  marks=Find<TextBlock>("Marks");
+  SetupTitleBar();
+  SetupInfo();
+  SetupExplorer();
+  fpsButton=Find<Button>("Fps");
+  SetRate(0,false);
+  fpsButton.Click+=delegate{ShowRates();};
+  Find<Button>("CancelExport").Click+=delegate{if(cancelExport!=null)cancelExport.Cancel();};
+  SetupPreviewVolume();
+  SetupMotion();
+  quality=Find<Button>("Quality");
+  SetQuality(0);
+  quality.Click+=delegate{ShowQualityMenu();};
+  open.Click+=delegate{ChooseClip();};
+  Find<Border>("PreviewArea").MouseLeftButtonUp+=(sender,e)=>{
    e.Handled=true;
-   return;
-  }
-  if(e.Key==System.Windows.Input.Key.Z && System.Windows.Input.Keyboard.Modifiers==System.Windows.Input.ModifierKeys.Control){
-   if(!e.IsRepeat)Cut(true);
-   e.Handled=true;
-   return;
-  }
-  switch(e.Key){case System.Windows.Input.Key.I:Mark(true);break;case System.Windows.Input.Key.O:Mark(false);break;case System.Windows.Input.Key.Space:Toggle();break;default:return;}e.Handled=true;};
- w.Closing+=(s,e)=>{if(busy || installing)e.Cancel=true;}; Refresh();
+   if(busy || drag!=Drag.None)return;
+   if(clip==null)ChooseClip();
+   else Toggle();
+  };
+  w.AllowDrop=true;
+  w.Drop+=(s,e)=>{
+   if(busy || !e.Data.GetDataPresent(DataFormats.FileDrop))return;
+   var files=(string[])e.Data.GetData(DataFormats.FileDrop);
+   if(files.Length==1)Load(files[0]);
+  };
+  play.Click+=delegate{Toggle();};
+  save.Click+=delegate{Save();};
+  SetupTimeline();
+  w.Closed+=delegate{playbackTimer.Stop();if(analysis!=null)analysis.Cancel();};
+  playbackTimer.Tick+=delegate{
+   position=ClampToSelection(video.Position.TotalSeconds);
+   if(position>=right){Pause();position=right;ShowFrame();}
+   Draw();
+  };
+  w.PreviewKeyDown+=KeyPressed;
+  w.Closing+=(s,e)=>{if(busy || installing)e.Cancel=true;};
+  Refresh();
  }
-
+ void KeyPressed(object sender,KeyEventArgs e){
+  if(clip==null || busy)return;
+  bool cut=e.Key==Key.C && Keyboard.Modifiers==ModifierKeys.None;
+  bool undo=e.Key==Key.Z && Keyboard.Modifiers==ModifierKeys.Control;
+  if(cut || undo){
+   if(!e.IsRepeat)Cut(undo);
+  }else if(e.Key==Key.I)Mark(true);
+  else if(e.Key==Key.O)Mark(false);
+  else if(e.Key==Key.Space)Toggle();
+  else return;
+  e.Handled=true;
+ }
  void Refresh(){
   Find<StackPanel>("Editor").Visibility=clip==null ? Visibility.Collapsed : Visibility.Visible;
   open.Visibility=clip==null ? Visibility.Collapsed : Visibility.Visible;
