@@ -120,6 +120,9 @@ partial class RareCut {
    Run("ffmpeg.exe","-nostdin -hide_banner -loglevel error -y "+args,null);
   }
   const string Encode=" -c:v h264_nvenc -preset p5 -rc vbr -cq 16 -b:v 0 -pix_fmt yuv420p ";
+  // Reading, GPU and saving threads. The GPU waits for the PNG files, so larger processors get more of those.
+  static readonly string RifeThreads=
+   Math.Max(2,Math.Min(4,Environment.ProcessorCount/4))+":2:"+Math.Max(2,Math.Min(8,Environment.ProcessorCount/2));
   const string Audio=" -c:a aac -b:a 192k -movflags +faststart ";
 
   public string Render(string input,string destination,double start,double end,int rate,bool ai,
@@ -162,7 +165,7 @@ partial class RareCut {
     if(available==1){
      for(int n=1;n<=count;n++)File.Copy(Path.Combine(incoming,"00000001.png"),Path.Combine(generated,n.ToString("D8")+".png"));
     }else{
-     Run("rife-ncnn-vulkan.exe","-i incoming -o generated -m rife-v4.6 -n "+produced+" -f %08d.png -j 2:2:2",delegate{
+     Run("rife-ncnn-vulkan.exe","-i incoming -o generated -m rife-v4.6 -n "+produced+" -f %08d.png -j "+RifeThreads,delegate{
       int ready=Directory.GetFiles(generated,"*.png").Length;
       progress.Report(96.0*(first+count*Math.Min(1.0,(double)ready/produced))/frames);
      });
