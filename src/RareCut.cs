@@ -13,7 +13,7 @@ using Windows.Foundation;
 using Windows.Media.Editing;
 using Windows.Storage;
 
-[assembly: System.Reflection.AssemblyVersion("21.20.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
 [assembly: System.Reflection.AssemblyTitle("Rare Cutter")]
 [assembly: System.Reflection.AssemblyProduct("Rare Cutter")]
 

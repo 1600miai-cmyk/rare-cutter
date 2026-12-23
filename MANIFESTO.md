@@ -4,7 +4,7 @@
 
 Ce document décrit les choix validés pour **Rare Cutter**. Lis-le avant de modifier l’interface, puis vérifie la version du code que tu as reçue. Une demande explicite du propriétaire peut faire évoluer ces choix. Si elle change une règle durable, mets aussi ce guide à jour.
 
-> Les captures et les mouvements ci-dessous correspondent à la conception 21.17. La version 21.16 porte encore le nom « Rare Cut » et possède des animations plus simples. Ne suppose pas qu’une méthode ou une ressource de 21.17 existe dans un ancien export du dépôt.
+> Les captures et les mouvements ci-dessous correspondent à la version 1.0. Elle succède à la 21.20 : la numérotation est repartie de zéro.
 
 ## 1. Ce qu’on doit reconnaître au premier regard
 

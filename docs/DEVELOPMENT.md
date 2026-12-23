@@ -10,7 +10,7 @@ Si tu partages le projet dans une conversation, joins le dépôt complet ou donn
 
 ## Démarrage
 
-Si la vérification des mises à jour échoue avec une erreur SSL/TLS en 21.11, installe manuellement la dernière version une fois pour rétablir la connexion à GitHub.
+La version 1.0 succède à la 21.20. Le bouton **Check for updates** des versions 21.x compare les numéros et les croit donc à jour : installe la 1.0 avec Rare Launcher ou son installateur.
 
 - Télécharge le fichier **RareCut-Setup-v*.exe** dans [la dernière version publiée](https://github.com/1600miai-cmyk/rare-cutter/releases/latest) pour Windows 10 (1809 ou plus récent) et Windows 11 x64. Lance cet installateur puis ouvre **Rare Cutter** depuis le menu Démarrer et dépose un MP4 dans la fenêtre. Le moteur et le paquet du menu contextuel sont inclus.
 - Pour retirer Rare Cutter, utilise **Paramètres → Applications → Applications installées → Rare Cutter**.
