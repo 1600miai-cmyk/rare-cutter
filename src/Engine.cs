@@ -3,10 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Threading;
+using System.Threading.Tasks;
 
 partial class RareCut {
  // Reads what tools/pack-engine.ps1 writes: [packed size][original size][data], compressed by Windows itself.
- sealed class Unpacker : IDisposable {
+ static class Unpacker {
   const int Lzms=5,LargestBlock=64*1024*1024;
   [DllImport("cabinet.dll",SetLastError=true)]
   static extern bool CreateDecompressor(int algorithm,IntPtr allocation,out IntPtr handle);
@@ -14,25 +15,29 @@ partial class RareCut {
   static extern bool Decompress(IntPtr handle,byte[] packed,UIntPtr packedSize,byte[] data,UIntPtr size,IntPtr written);
   [DllImport("cabinet.dll")]
   static extern bool CloseDecompressor(IntPtr handle);
-  readonly BinaryReader reader;
-  IntPtr handle;
-  public Unpacker(Stream source){
-   reader=new BinaryReader(source);
+
+  static byte[] Unpack(byte[] packed,int size){
+   IntPtr handle;
    if(!CreateDecompressor(Lzms,IntPtr.Zero,out handle))throw new System.ComponentModel.Win32Exception();
+   try{
+    var data=new byte[size];
+    if(!Decompress(handle,packed,(UIntPtr)packed.Length,data,(UIntPtr)size,IntPtr.Zero))throw new System.ComponentModel.Win32Exception();
+    return data;
+   }finally{CloseDecompressor(handle);}
   }
-  public byte[] Next(){
-   if(reader.BaseStream.Position==reader.BaseStream.Length)return null;
-   int packedSize=reader.ReadInt32(),size=reader.ReadInt32();
-   if(size<=0 || size>LargestBlock || packedSize<=0 || packedSize>reader.BaseStream.Length)throw new InvalidDataException("The video engine is damaged.");
-   var packed=reader.ReadBytes(packedSize);
-   var data=new byte[size];
-   if(!Decompress(handle,packed,(UIntPtr)packed.Length,data,(UIntPtr)size,IntPtr.Zero))throw new System.ComponentModel.Win32Exception();
-   return data;
-  }
-  public void Dispose(){
-   if(handle!=IntPtr.Zero)CloseDecompressor(handle);
-   handle=IntPtr.Zero;
-   reader.Dispose();
+
+  // The blocks are independent, so each one is unpacked on its own core.
+  public static Queue<Task<byte[]>> Start(Stream source){
+   var blocks=new Queue<Task<byte[]>>();
+   using(var reader=new BinaryReader(source)){
+    while(source.Position<source.Length){
+     int packedSize=reader.ReadInt32(),size=reader.ReadInt32();
+     if(size<=0 || size>LargestBlock || packedSize<=0 || packedSize>source.Length)throw new InvalidDataException("The video engine is damaged.");
+     var packed=reader.ReadBytes(packedSize);
+     blocks.Enqueue(Task.Run(()=>Unpack(packed,size)));
+    }
+   }
+   return blocks;
   }
  }
 
@@ -49,20 +54,19 @@ partial class RareCut {
   }
 
   void ExtractEngine(){
-   // Unpack block by block from the assembly into the Windows archive reader. Windows 10's tar.exe cannot read .xz.
+   // Unpack from the assembly into the Windows archive reader. Windows 10's tar.exe cannot read .xz.
    token.ThrowIfCancellationRequested();
    var info=new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.SystemDirectory,"tar.exe"),"-xf -"){
     UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=folder,
     RedirectStandardInput=true,RedirectStandardError=true
    };
-   using(var resource=typeof(RareCut).Assembly.GetManifestResourceStream("engine.tar.lzms"))
-   using(var unpacker=new Unpacker(resource))
+   var blocks=Unpacker.Start(typeof(RareCut).Assembly.GetManifestResourceStream("engine.tar.lzms"));
    using(var extractor=System.Diagnostics.Process.Start(info)){
     var errors=extractor.StandardError.ReadToEndAsync();
     try{
      using(var input=extractor.StandardInput.BaseStream){
-      byte[] block;
-      while((block=unpacker.Next())!=null){
+      while(blocks.Count>0){
+       var block=blocks.Dequeue().GetAwaiter().GetResult();
        token.ThrowIfCancellationRequested();
        input.Write(block,0,block.Length);
       }
